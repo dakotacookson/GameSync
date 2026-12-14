@@ -1,0 +1,121 @@
+# Every push to main: test, build GameSync.exe (Windows) and GameSync.apk (Android),
+# and publish them as a new GitHub release. Version = <VERSION file>.<build number>.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+      - id: v
+        name: Version
+        run: echo "version=$(tr -d '[:space:]' < VERSION).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build GameSync.exe
+        shell: bash
+        run: |
+          echo "VERSION = \"$VERSION\"" > gamesync/_version.py
+          python -m pip install --upgrade pyinstaller
+          python -m PyInstaller --noconfirm --onefile --windowed --name GameSync \
+            --add-data "gamesync/ui;gamesync/ui" \
+            --add-data "gamesync/builtin_catalog.json;gamesync" \
+            gamesync_app.py
+          mv dist/GameSync.exe "dist/GameSync-$VERSION-windows.exe"
+      - name: Check the exe starts
+        shell: bash
+        run: ./dist/GameSync-$VERSION-windows.exe --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/GameSync-*-windows.exe
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "GAMESYNC_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_B64 secret: the APK is debug-signed and cannot update an installed copy."
+          fi
+      - name: Build GameSync.apk
+        env:
+          GAMESYNC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GAMESYNC_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GAMESYNC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "VERSION = \"$VERSION\"" > gamesync/_version.py
+          gradle -p android assembleRelease --no-daemon \
+            -PversionName="$VERSION" -PversionCode="${{ github.run_number }}"
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/GameSync-$VERSION-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/GameSync-*-android.apk
+
+  release:
+    needs: [test, windows, android]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "GameSync $VERSION" \
+            --generate-notes

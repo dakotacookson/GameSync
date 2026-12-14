@@ -1,0 +1,596 @@
+"""Plan and apply: make this device's Syncthing (and the server's) match the catalog.
+
+Plan  = read-only comparison of detection results against both Syncthing configs.
+Apply = carry out the planned actions, with a backup before anything is touched.
+
+Joining rule ("the NAS wins, unless this device has newer saves"):
+  1. Back up the local save folder (zip).
+  2. Add the folder as receive-only, so the NAS copy arrives first.
+  3. For every file that differs from the NAS: keep the local file if it is newer
+     than the NAS copy (and not future-dated) or does not exist on the NAS;
+     otherwise the NAS version wins.
+  4. Revert, put the kept local files back, switch to send-and-receive.
+     The kept files then go out to the NAS and every other device.
+"""
+import datetime as dt
+import os
+import re
+import shutil
+import socket
+import time
+import zipfile
+
+from . import catalog, detect, paths
+from .syncthing import SyncthingError
+
+VERSIONING_DAYS = 365
+
+
+def _versioning(days=VERSIONING_DAYS):
+    return {"type": "staggered",
+            "params": {"cleanInterval": "3600", "maxAge": str(days * 86400)},
+            "cleanupIntervalS": 3600, "fsPath": "", "fsType": "basic"}
+
+
+def _ignore_lines(entry):
+    return list(entry.get("ignore") or [])
+
+
+def _ts():
+    return dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+
+
+def _parse_time(s):
+    """Syncthing RFC3339 timestamps (nanoseconds) -> epoch seconds."""
+    if not s:
+        return 0.0
+    s = s.replace("Z", "+00:00")
+    if "." in s:
+        head, rest = s.split(".", 1)
+        frac = "".join(ch for ch in rest if ch.isdigit())
+        tz = rest[len(frac):]
+        s = f"{head}.{frac[:6]}{tz}"
+    try:
+        return dt.datetime.fromisoformat(s).timestamp()
+    except ValueError:
+        return 0.0
+
+
+class Context:
+    """Everything a plan needs, fetched once."""
+
+    def __init__(self, local, server, settings, entries=(), families=()):
+        self.local, self.server, self.settings = local, server, settings
+        self.local_id = local.my_id()
+        self.server_id = server.my_id() if server else None
+        self.local_folders = {f["id"]: f for f in local.folders()}
+        self.server_folders = {f["id"]: f for f in server.folders()} if server else {}
+        self.local_devices = {d["deviceID"]: d for d in local.devices()}
+        self.server_devices = {d["deviceID"]: d for d in server.devices()} if server else {}
+        roots = detect.default_library_roots() + [(r, 4) for r in settings.get("library_roots", [])
+                                                  if os.path.isdir(r)]
+        self.exe_index = detect.ExeIndex(roots, wanted=detect.wanted_names(entries, families))
+        self.storage_root = _storage_root(settings.get("server", {}).get("storage_root"),
+                                          self.server_folders, server)
+        self.skip = set(settings.get("skip", []))
+        skew = server.clock_skew() if server else None
+        # Small differences are normal; only correct for a clock that is clearly wrong.
+        self.clock_skew = skew if skew is not None and abs(skew) > 120 else 0
+
+
+def _overlap(old, new):
+    """Describe how an existing folder overlaps the new one, or None."""
+    o = os.path.normcase(os.path.normpath(old))
+    n = os.path.normcase(os.path.normpath(new))
+    if o == n:
+        return "points at the same saves"
+    if n.startswith(o.rstrip("\\/") + os.sep):
+        return "contains this save folder"
+    if o.startswith(n.rstrip("\\/") + os.sep):
+        return "sits inside this save folder"
+    return None
+
+
+def _storage_root(configured, server_folders, server):
+    """Where new NAS folders go. Uses the setting if it is a real server path, otherwise
+    the common parent of the server's existing folders, otherwise its default folder path."""
+    import posixpath
+    if configured and configured.startswith("/") and ":" not in configured:
+        return configured.rstrip("/") or "/"
+    ps = [f.get("path", "") for f in server_folders.values()
+          if f.get("path", "").startswith("/") and f.get("id") != catalog.CATALOG_FOLDER_ID]
+    if len(ps) >= 2:
+        root = posixpath.commonpath(ps)
+        if root not in ("", "/"):
+            return root
+    if server is not None:
+        try:
+            d = server.default_folder().get("path") or ""
+            if d.startswith("/"):
+                return d.rstrip("/") or "/"
+        except SyncthingError:
+            pass
+    return "/storage"
+
+
+def _mixed_layout(ctx, fid, local_path):
+    """Detect devices syncing the same folder at different levels: the save folder is
+    .../USA/Card A here, but the NAS copy has a USA/Card A/ inside it."""
+    if not local_path:
+        return None
+    parts = [p for p in local_path.replace("\\", "/").rstrip("/").split("/") if p]
+    try:
+        dirs = ctx.server.browse(fid, levels=3)
+    except SyncthingError:
+        return None
+    lowered = {d.lower() for d in dirs}
+    for n in (3, 2, 1):
+        if len(parts) > n:
+            tail = "/".join(parts[-n:])
+            if tail.lower() in lowered and len(parts[-1]) > 2:
+                return tail
+    return None
+
+
+def _shared_with(folder, device_id):
+    return any(d.get("deviceID") == device_id for d in folder.get("devices", []))
+
+
+def resolve_entries(ctx, entries, families):
+    """Detect explicit entries, add family-generated ones, apply household overrides.
+
+    Returns a list of (entry, detection) pairs.
+    """
+    detected = [(e, detect.detect_entry(e, ctx.exe_index)) for e in entries]
+    claimed = [d["path"] for _, d in detected if d["path"]]
+    generated = detect.expand_families(families, entries, ctx.exe_index, claimed_paths=claimed)
+    detected += [(e, detect.detect_entry(e, ctx.exe_index)) for e in generated]
+    site = catalog.load_site()
+    overridden = set(site.get("overrides", {}))
+    out, used = [], set()
+    for e, d in detected:
+        applied = catalog.apply_site([e], site)
+        if not applied:
+            continue                                   # disabled for this household
+        e = applied[0]
+        if e["id"] not in overridden and d["path"]:
+            adopted = _adopt(ctx, e, d, used)
+            if adopted:
+                e = dict(e, folder_id=adopted["id"], server_dir=adopted["server_dir"],
+                         adopted_from=adopted["why"])
+        used.add(e["folder_id"])
+        out.append((e, d))
+    return out
+
+
+def _norm_label(s):
+    return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
+
+
+def _adopt(ctx, e, det, used):
+    """Reuse a Syncthing folder that already holds this entry's saves.
+
+    1. A local folder syncs exactly this save folder and the server has its ID.
+    2. A server folder whose label or folder name matches the entry's id or name.
+    Folders at a different level (one inside the other) are never adopted, so two
+    layouts are never mixed on the NAS.
+    """
+    import posixpath
+    for fid, f in ctx.local_folders.items():
+        if fid in used or fid == catalog.CATALOG_FOLDER_ID:
+            continue
+        if paths.same_path(f.get("path"), det["path"]) and fid in ctx.server_folders:
+            sp = ctx.server_folders[fid].get("path", "")
+            return {"id": fid, "server_dir": _server_dir(ctx, sp),
+                    "why": f"already synced here as '{f.get('label') or fid}'"}
+    names = {_norm_label(e["id"]), _norm_label(e.get("name")), _norm_label(e.get("server_dir"))}
+    names.discard("")
+    matches = []
+    for fid, f in ctx.server_folders.items():
+        if fid in used or fid == catalog.CATALOG_FOLDER_ID:
+            continue
+        cand = {_norm_label(f.get("label")), _norm_label(posixpath.basename(f.get("path", "").rstrip("/")))}
+        if names & cand:
+            loc = ctx.local_folders.get(fid)
+            if loc and loc.get("path") and _overlap(loc["path"], det["path"]) not in (None, "points at the same saves"):
+                continue                               # different level on this device
+            matches.append(f)
+    if not matches:
+        return None
+    best = max(matches, key=lambda f: len(f.get("devices", [])))
+    return {"id": best["id"], "server_dir": _server_dir(ctx, best.get("path", "")),
+            "why": f"matches the existing NAS folder '{best.get('label') or best['id']}'"}
+
+
+def _server_dir(ctx, server_path):
+    root = ctx.storage_root.rstrip("/") + "/"
+    return server_path[len(root):] if server_path.startswith(root) else server_path.rsplit("/", 1)[-1]
+
+
+def plan(ctx, entries, families=()):
+    """Return (global_actions, per_entry) where per_entry is a list of result dicts."""
+    glob = []
+    if ctx.server_id is None:
+        glob.append({"kind": "error", "text": "The server is not configured or not reachable."})
+        return glob, []
+
+    if ctx.clock_skew:
+        glob.append({"kind": "note", "text":
+                     f"This device's clock is {abs(ctx.clock_skew) // 60} min "
+                     f"{'ahead of' if ctx.clock_skew > 0 else 'behind'} the server. GameSync corrects "
+                     f"for it when deciding which save is newest, but fix the clock (turn on automatic time)."})
+
+    # Pairing.
+    if ctx.server_id not in ctx.local_devices:
+        glob.append({"kind": "local_add_server", "text": "Connect this device to the server"})
+    if ctx.local_id not in ctx.server_devices:
+        glob.append({"kind": "server_add_device",
+                     "text": f"Let the server accept this device ({ctx.settings.get('device_name')})"})
+
+    # The catalog itself is a synced folder.
+    cat_entry = {"id": "_catalog", "name": "GameSync catalog", "folder_id": catalog.CATALOG_FOLDER_ID,
+                 "server_dir": catalog.CATALOG_SERVER_DIR, "ignore": ["*.tmp"]}
+    cat_det = {"state": "found", "path": catalog.catalog_dir(), "via": "GameSync data folder",
+               "alternates": [], "future": []}
+    results = [_plan_entry(ctx, cat_entry, cat_det)]
+
+    resolved = resolve_entries(ctx, entries, families)
+    for e, det in resolved:
+        results.append(_plan_entry(ctx, e, det))
+
+    # Local folders the catalog does not know about.
+    known_ids = {e["folder_id"] for e, _ in resolved} | {catalog.CATALOG_FOLDER_ID}
+    for fid, f in ctx.local_folders.items():
+        if fid in known_ids:
+            continue
+        if any(a.get("legacy_id") == fid for r in results for a in r["actions"]):
+            continue
+        glob.append({"kind": "note", "text": f"Unmanaged Syncthing folder '{f.get('label') or fid}' "
+                                               f"({f.get('path')}) is not in the catalog; left alone."})
+    return glob, results
+
+
+def _plan_entry(ctx, e, det):
+    fid = e["folder_id"]
+    actions, notes = [], []
+    res = {"id": e["id"], "name": e["name"], "folder_id": fid, "detect": det,
+           "actions": actions, "notes": notes, "status": "", "entry": e,
+           "source": e.get("source") or e.get("origin") or "", "family": e.get("family")}
+
+    if e.get("notes"):
+        notes.append(e["notes"])
+    if det.get("path") and paths.is_local_time_fs(det["path"]):
+        notes.append("This save folder is on a FAT/exFAT drive, which stores local time without a "
+                     "time zone. Keep this device's time zone the same as when you play, or timestamps "
+                     "can shift by hours.")
+    if det.get("future"):
+        notes.append(f"{len(det['future'])} file(s) are dated in the future (bad clock?), "
+                     f"e.g. {os.path.basename(det['future'][0])}. They are never treated as newest.")
+    alts = [a for a in det.get("alternates", []) if a["exists"] and a.get("newest")]
+    for a in alts[:2]:
+        when = dt.datetime.fromtimestamp(a["newest"]).strftime("%Y-%m-%d")
+        notes.append(f"Also found older saves at {a['path']} (last change {when}); not synced.")
+    if len(alts) > 2:
+        notes.append(f"...and {len(alts) - 2} more older save folder(s); not synced.")
+    res_alts = alts
+
+    res["alternates"] = res_alts
+    if e["id"] in ctx.skip:
+        res["status"] = "skipped on this device"
+        return res
+
+    if det["state"] == "absent":
+        res["status"] = "not on this device"
+        # Nothing is created locally. If an old local folder exists, report it only.
+        if fid in ctx.local_folders:
+            notes.append("Not detected here, but a Syncthing folder for it exists; left alone.")
+        return res
+
+    srv = ctx.server_folders.get(fid)
+    loc = ctx.local_folders.get(fid)
+    server_path = ctx.storage_root.rstrip("/") + "/" + e["server_dir"]
+
+    if e.get("adopted_from"):
+        actions.append({"kind": "adopt", "text": f"Use existing folder {fid}: {e['adopted_from']}"})
+
+    # Server side.
+    if srv is None:
+        actions.append({"kind": "server_create", "text": f"Create {server_path} on the NAS server",
+                        "server_path": server_path})
+    else:
+        if not _shared_with(srv, ctx.local_id):
+            actions.append({"kind": "server_share", "text": "Share the server folder with this device"})
+        mixed = _mixed_layout(ctx, fid, det.get("path"))
+        if mixed:
+            notes.append(f"The NAS copy also contains '{mixed}/', so another device syncs this folder "
+                         f"from a higher level and its saves land in the wrong place. Install GameSync on "
+                         f"that device (it moves its folder to the right level), or check its Syncthing "
+                         f"folder path.")
+            res["mixed_layout"] = mixed
+        if (srv.get("versioning") or {}).get("type") in (None, "", "none"):
+            actions.append({"kind": "server_versioning",
+                            "text": f"Turn on file versioning on the server ({VERSIONING_DAYS} days)"})
+
+    # Old local folders that point at this save folder, or a folder inside or around it,
+    # under another ID. Overlapping Syncthing folders fight over the same files.
+    for ofid, of in ctx.local_folders.items():
+        if ofid == fid or not of.get("path"):
+            continue
+        rel = _overlap(of["path"], det["path"])
+        if rel:
+            actions.append({"kind": "local_remove_legacy", "legacy_id": ofid,
+                            "text": f"Stop syncing old folder '{of.get('label') or ofid}' (ID {ofid}), "
+                                    f"which {rel}; its files are not touched"})
+
+    # Local side.
+    if loc is None:
+        verb = "Create the save folder and join" if det["state"] == "installed" else "Join"
+        mode = "seed the NAS from this device" if srv is None else "NAS wins, newer local saves kept"
+        actions.append({"kind": "local_join", "path": det["path"],
+                        "text": f"{verb} {det['path']} ({mode})"})
+    else:
+        if not paths.same_path(loc.get("path"), det["path"]):
+            actions.append({"kind": "local_repoint", "path": det["path"], "old_path": loc.get("path"),
+                            "text": f"Move the synced folder from {loc.get('path')} to {det['path']} "
+                                    f"(NAS wins, newer local saves kept)"})
+        else:
+            if not _shared_with(loc, ctx.server_id):
+                actions.append({"kind": "local_share", "text": "Share this folder with the server"})
+            if loc.get("type") != "sendreceive":
+                actions.append({"kind": "local_type", "text": f"Switch from {loc.get('type')} to send & receive"})
+            if (loc.get("versioning") or {}).get("type") in (None, "", "none"):
+                actions.append({"kind": "local_versioning", "text": "Turn on file versioning on this device"})
+            want = _ignore_lines(e)
+            try:
+                have = ctx.local.get_ignores(fid)
+            except SyncthingError:
+                have = want
+            if want and have != want:
+                actions.append({"kind": "local_ignores", "text": "Set ignore rules: " + ", ".join(want)})
+
+    real = [a for a in actions if a["kind"] != "adopt"]
+    res["status"] = "ready" if not real else "needs changes"
+    return res
+
+
+# --------------------------------------------------------------------------- apply
+
+class Applier:
+    def __init__(self, ctx, log):
+        self.ctx, self.log = ctx, log
+        self.backup_root = os.path.join(paths.data_dir(), "backups")
+        self.stage_root = os.path.join(paths.data_dir(), "staging")
+
+    # ---- global ---------------------------------------------------------
+    def apply_global(self, glob):
+        ctx = self.ctx
+        for a in glob:
+            if a["kind"] == "local_add_server":
+                ctx.local.put_device({"deviceID": ctx.server_id, "name": "GameSyncServer",
+                                      "addresses": ["dynamic"], "compression": "metadata",
+                                      "autoAcceptFolders": False})
+                self.log(f"Added the server to this device")
+            elif a["kind"] == "server_add_device":
+                ctx.server.put_device({"deviceID": ctx.local_id,
+                                       "name": ctx.settings.get("device_name") or socket.gethostname(),
+                                       "addresses": ["dynamic"], "compression": "metadata",
+                                       "autoAcceptFolders": False})
+                self.log("Server now accepts this device")
+
+    # ---- entries ----------------------------------------------------------
+    def apply_entry(self, e, res):
+        for a in res["actions"]:
+            k = a["kind"]
+            self.log(f"[{e['id']}] {a['text']}")
+            getattr(self, "_" + k)(e, res, a)
+
+    def _adopt(self, e, res, a):
+        site = catalog.load_site()
+        site.setdefault("overrides", {})[e["id"]] = {"folder_id": e["folder_id"],
+                                                    "server_dir": e["server_dir"], "auto": True}
+        catalog.save_site(site)
+
+    def _server_create(self, e, res, a):
+        ctx = self.ctx
+        f = ctx.server.default_folder()
+        f.update({"id": e["folder_id"], "label": e["name"], "path": a["server_path"],
+                  "type": "sendreceive", "paused": False, "versioning": _versioning(),
+                  "devices": [{"deviceID": ctx.server_id}, {"deviceID": ctx.local_id}]})
+        ctx.server.put_folder(f)
+        ctx.server_folders[e["folder_id"]] = f
+        res["server_was_empty"] = True
+
+    def _server_share(self, e, res, a):
+        ctx = self.ctx
+        f = ctx.server.folder(e["folder_id"])
+        f["devices"].append({"deviceID": ctx.local_id})
+        ctx.server.put_folder(f)
+
+    def _server_versioning(self, e, res, a):
+        f = self.ctx.server.folder(e["folder_id"])
+        f["versioning"] = _versioning()
+        self.ctx.server.put_folder(f)
+
+    def _local_remove_legacy(self, e, res, a):
+        self.ctx.local.delete_folder(a["legacy_id"])
+        self.ctx.local_folders.pop(a["legacy_id"], None)
+
+    def _local_share(self, e, res, a):
+        f = self.ctx.local.folder(e["folder_id"])
+        f["devices"].append({"deviceID": self.ctx.server_id})
+        self.ctx.local.put_folder(f)
+
+    def _local_type(self, e, res, a):
+        f = self.ctx.local.folder(e["folder_id"])
+        f["type"] = "sendreceive"
+        self.ctx.local.put_folder(f)
+
+    def _local_versioning(self, e, res, a):
+        f = self.ctx.local.folder(e["folder_id"])
+        f["versioning"] = _versioning(90)
+        self.ctx.local.put_folder(f)
+
+    def _local_ignores(self, e, res, a):
+        self.ctx.local.set_ignores(e["folder_id"], _ignore_lines(e))
+
+    def _local_repoint(self, e, res, a):
+        self.ctx.local.delete_folder(e["folder_id"])
+        self._local_join(e, res, a)
+
+    def _local_join(self, e, res, a):
+        """Join a folder. The NAS copy arrives first; afterwards every local file that was
+        newer than the NAS copy (or missing from the NAS) is put back and sent out.
+
+        The local files are snapshotted BEFORE Syncthing sees the folder: once the folder
+        is added, Syncthing may overwrite local files with the NAS copy straight away.
+        """
+        ctx, fid, path = self.ctx, e["folder_id"], a["path"]
+        os.makedirs(path, exist_ok=True)
+        backup = self._backup(e, path)
+        if backup:
+            self.log(f"[{e['id']}] Backup saved: {backup}")
+        snap = self._snapshot(e, path)
+
+        server_has_data = not res.get("server_was_empty")
+        f = ctx.local.default_folder()
+        f.update({"id": fid, "label": e["name"], "path": path, "paused": True,
+                  "type": "receiveonly" if server_has_data else "sendreceive",
+                  "versioning": _versioning(90), "fsWatcherEnabled": True,
+                  "devices": [{"deviceID": ctx.local_id}, {"deviceID": ctx.server_id}]})
+        ctx.local.put_folder(f)
+        if _ignore_lines(e):
+            ctx.local.set_ignores(fid, _ignore_lines(e))
+        f["paused"] = False
+        ctx.local.put_folder(f)
+        if not server_has_data:
+            self.log(f"[{e['id']}] Seeding the NAS from this device")
+            return
+
+        self._wait_synced(fid)
+        ctx.local.revert(fid)                       # folder now mirrors the NAS exactly
+        time.sleep(2)
+        ctx.local.wait_idle(fid, timeout=600)
+        kept = self._restore_newer(e, path, snap)
+        f = ctx.local.folder(fid)
+        f["type"] = "sendreceive"
+        ctx.local.put_folder(f)
+        ctx.local.scan(fid)
+        self.log(f"[{e['id']}] Joined: NAS copy applied, {len(kept)} newer local file(s) kept and sent out")
+
+    def _wait_synced(self, fid, timeout=900):
+        """Wait until this device has the server's full index and pulled everything it can.
+
+        In a receive-only folder, local files that differ from the NAS stay 'needed' until
+        the revert, so those are not waited for."""
+        ctx = self.ctx
+        want = (ctx.server.db_status(fid) or {}).get("localFiles", 0)
+        end = time.time() + timeout
+        while time.time() < end:
+            srv = ctx.server.db_status(fid) or {}
+            if srv.get("state") == "error":
+                raise SyncthingError(f"{fid}: the server reports an error: {srv.get('error')}")
+            s = ctx.local.db_status(fid)
+            if s.get("state") == "error":
+                raise SyncthingError(f"{fid}: this device reports an error: {s.get('error')}")
+            changed = (s.get("receiveOnlyChangedFiles", 0) + s.get("receiveOnlyChangedDirectories", 0)
+                       + s.get("receiveOnlyChangedSymlinks", 0) + s.get("receiveOnlyChangedDeletes", 0))
+            if (s.get("state") == "idle" and s.get("globalFiles", 0) >= want
+                    and s.get("needTotalItems", 0) <= changed):
+                return
+            time.sleep(3)
+        raise SyncthingError(f"{fid}: timed out waiting for the NAS copy")
+
+    def _snapshot(self, e, path):
+        """Copy every syncable local file aside with its timestamp: {rel: (mtime, staged)}."""
+        stage = os.path.join(self.stage_root, e["id"], _ts())
+        match = ignore_matcher(_ignore_lines(e))
+        snap = {}
+        for root, dirs, files in os.walk(path):
+            dirs[:] = [d for d in dirs if not d.startswith(".st")]
+            for name in files:
+                full = os.path.join(root, name)
+                rel = os.path.relpath(full, path).replace("\\", "/")
+                if match(rel) or ".sync-conflict-" in name:
+                    continue
+                dest = os.path.join(stage, rel)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                try:
+                    shutil.copy2(full, dest)
+                    snap[rel] = (os.stat(full).st_mtime, dest)
+                except OSError:
+                    pass
+        return snap
+
+    def _restore_newer(self, e, path, snap):
+        """After the NAS copy arrived: put back local files that were newer or NAS-less."""
+        kept, future_cut = [], time.time() + 86400
+        skew = self.ctx.clock_skew                  # this device's clock error vs the server
+        for rel, (lm, staged) in snap.items():
+            cur = os.path.join(path, rel)
+            lm = lm - skew                          # local timestamp on the server's (UTC) clock
+            if lm >= future_cut:
+                continue                            # bad clock: never counts as newest
+            if os.path.isfile(cur):
+                cm = os.stat(cur).st_mtime
+                if lm <= cm + 2 or _same_file(cur, staged):
+                    continue                        # the NAS copy is as new or newer
+            os.makedirs(os.path.dirname(cur), exist_ok=True)
+            shutil.copy2(staged, cur)
+            kept.append(rel)
+            self.log(f"[{e['id']}] Keeping newer local file: {rel}")
+        return kept
+
+    def _backup(self, e, path):
+        files = []
+        for root, dirs, fs in os.walk(path):
+            dirs[:] = [d for d in dirs if not d.startswith(".st")]
+            files += [os.path.join(root, f) for f in fs]
+        if not files:
+            return None
+        os.makedirs(os.path.join(self.backup_root, e["id"]), exist_ok=True)
+        zpath = os.path.join(self.backup_root, e["id"], f"{_ts()}.zip")
+        with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in files:
+                try:
+                    z.write(f, os.path.relpath(f, path))
+                except OSError:
+                    pass
+        return zpath
+
+
+def _same_file(a, b):
+    try:
+        if os.path.getsize(a) != os.path.getsize(b):
+            return False
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            return fa.read() == fb.read()
+    except OSError:
+        return False
+
+
+def ignore_matcher(lines):
+    """Approximate Syncthing ignore rules: first matching pattern wins, '!' re-includes,
+    a leading '/' anchors to the folder root, otherwise a pattern matches at any depth."""
+    import fnmatch
+    rules = []
+    for ln in lines:
+        ln = ln.strip()
+        if not ln or ln.startswith("//"):
+            continue
+        neg = ln.startswith("!")
+        pat = ln[1:] if neg else ln
+        if pat.startswith("(?d)"):
+            pat = pat[4:]
+        rules.append((neg, pat))
+
+    def ignored(rel):
+        parts = rel.split("/")
+        for neg, pat in rules:
+            if pat.startswith("/"):
+                hit = fnmatch.fnmatch(rel, pat[1:]) or fnmatch.fnmatch(parts[0], pat[1:])
+            else:
+                hit = (fnmatch.fnmatch(rel, pat) or any(fnmatch.fnmatch(p, pat) for p in parts))
+            if hit:
+                return not neg
+        return False
+    return ignored

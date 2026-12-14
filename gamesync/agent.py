@@ -1,0 +1,522 @@
+"""The always-on GameSync agent: background scans, a local API, and the app window.
+
+The API listens on 127.0.0.1 only. Every request must name this host (blocks DNS
+rebinding) and every change must carry the X-GameSync header (a web page on
+another site cannot send it), so other websites cannot drive the app.
+"""
+import http.server
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.request
+import webbrowser
+
+from . import catalog, conflicts, core, detect, paths, settings as st, suggest
+from .syncthing import Syncthing, SyncthingError
+
+UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
+PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+try:
+    from ._version import VERSION              # written by the release build
+except ImportError:
+    VERSION = "dev"
+FROZEN = getattr(sys, "frozen", False)         # running as the packaged GameSync.exe
+
+
+# --------------------------------------------------------------------------- state
+
+class State:
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.job_lock = threading.Lock()
+        self.summary = None
+        self.error = None
+        self.job = {"running": False, "kind": None, "lines": [], "started": None,
+                    "finished": None, "result": None}
+        self.suggestions = {"running": False, "items": None, "time": None}
+        self.next_scan = 0.0
+        self.dialog_lock = threading.Lock()
+
+
+STATE = State()
+
+
+def _entry_dict(e, d, status, actions, notes):
+    acts = [a["text"] for a in actions if a["kind"] != "adopt"]
+    adopt = next((a["text"] for a in actions if a["kind"] == "adopt"), None)
+    return {
+        "id": e["id"], "name": e["name"], "kind": e.get("kind", "game"), "status": status,
+        "state": d["state"], "path": d.get("path"), "via": d.get("via"), "actions": acts,
+        "adopt": adopt, "notes": notes, "folder_id": e.get("folder_id"),
+        "server_dir": e.get("server_dir"), "source": e.get("source") or "",
+        "origin": e.get("origin") or ("family" if e.get("family") else ""),
+        "family": e.get("family"), "internal": e["id"] == "_catalog",
+        "rules": e.get("platforms"), "ignore": e.get("ignore", []), "notes_text": e.get("notes", ""),
+        "custom": e.get("origin") == "custom", "newest": d.get("newest") or 0,
+    }
+
+
+def _summarize(p):
+    ents = [_entry_dict(r["entry"], r["detect"], r["status"], r["actions"], r["notes"])
+            for r in p["results"]]
+    return {"time": time.time(), "entries": ents, "connected": True,
+            "global": [a["text"] for a in p["global"] if a["kind"] not in ("note", "error")],
+            "global_notes": [a["text"] for a in p["global"] if a["kind"] == "note"],
+            "local_url": p["ctx"].local.url, "storage_root": p["ctx"].storage_root}
+
+
+def _detect_only():
+    """When Syncthing or the server is not reachable: show what this device has."""
+    entries, families = catalog.load()
+    s = st.load()
+    roots = detect.default_library_roots() + [(r, 4) for r in s.get("library_roots", []) if os.path.isdir(r)]
+    idx = detect.ExeIndex(roots, wanted=detect.wanted_names(entries, families))
+    det = [(e, detect.detect_entry(e, idx)) for e in entries]
+    claimed = [d["path"] for _, d in det if d["path"]]
+    det += [(e, detect.detect_entry(e, idx))
+            for e in detect.expand_families(families, entries, idx, claimed_paths=claimed)]
+    site, skip, out = catalog.load_site(), set(s.get("skip", [])), []
+    for e, d in det:
+        e2 = (catalog.apply_site([e], site) or [e])[0]
+        status = ("skipped on this device" if e2["id"] in skip else
+                  "not on this device" if d["state"] == "absent" else "not connected")
+        out.append(_entry_dict(e2, d, status, [], []))
+    return {"time": time.time(), "entries": out, "connected": False, "global": [], "global_notes": [],
+            "local_url": None, "storage_root": None}
+
+
+# --------------------------------------------------------------------------- jobs
+
+def _start_job(kind, fn):
+    if not STATE.job_lock.acquire(blocking=False):
+        return False
+
+    def runner():
+        lines = []
+
+        def listen(line):
+            lines.append(line)
+            del lines[:-400]
+
+        core.listeners.append(listen)
+        with STATE.lock:
+            STATE.job = {"running": True, "kind": kind, "lines": lines, "started": time.time(),
+                         "finished": None, "result": None}
+        try:
+            result = fn()
+            STATE.job["result"] = result or "done"
+        except Exception as ex:  # report, never kill the agent
+            core.log(f"Error: {ex}")
+            STATE.job["result"] = f"error: {ex}"
+            traceback.print_exc()
+        finally:
+            core.listeners.remove(listen)
+            STATE.job["running"] = False
+            STATE.job["finished"] = time.time()
+            STATE.job_lock.release()
+
+    threading.Thread(target=runner, daemon=True).start()
+    return True
+
+
+def _scan(auto_apply=False):
+    s = st.load()
+    try:
+        p = core.build_plan(s)
+    except SyncthingError as ex:
+        STATE.error = str(ex)
+        STATE.summary = _detect_only()
+        return "not connected"
+    STATE.error = None
+    pending = [r for r in p["results"] if r["status"] == "needs changes"] or \
+              [a for a in p["global"] if a["kind"] not in ("note", "error")]
+    if auto_apply and pending:
+        core.log(f"Auto mode: applying {len(pending)} change(s)")
+        core.apply_plan(p)
+        p = core.build_plan(s)
+    STATE.summary = _summarize(p)
+    if s.get("auto_resolve_conflicts", True):
+        for r in p["results"]:
+            if r["status"] == "ready" and r["detect"].get("path"):
+                conflicts.resolve(r["id"], r["name"], r["detect"]["path"], core.log)
+    return "scanned"
+
+
+def _apply(ids):
+    s = st.load()
+    p = core.build_plan(s)
+    out = core.apply_plan(p, set(ids) if ids else None)
+    failed = {k: v for k, v in out.items() if v != "done"}
+    core.log(f"Finished: {len(out) - len(failed)} done" + (f", {len(failed)} failed" if failed else ""))
+    STATE.summary = _summarize(core.build_plan(s))
+    return out
+
+
+def _loop():
+    while True:
+        try:
+            s = st.load()
+            if time.time() >= STATE.next_scan and not STATE.job["running"]:
+                STATE.next_scan = time.time() + max(60, int(s.get("interval_s", 300)))
+                _start_job("scan", lambda: _scan(auto_apply=bool(s.get("auto_apply"))))
+        except Exception:
+            traceback.print_exc()
+        time.sleep(3)
+
+
+def _run_suggestions():
+    if STATE.suggestions["running"]:
+        return
+
+    def work():
+        STATE.suggestions["running"] = True
+        try:
+            managed = [e["path"] for e in (STATE.summary or {}).get("entries", []) if e.get("path")]
+            items = suggest.suggestions(managed, st.load().get("dismissed", []))
+            STATE.suggestions.update(items=items, time=time.time())
+        finally:
+            STATE.suggestions["running"] = False
+
+    threading.Thread(target=work, daemon=True).start()
+
+
+# --------------------------------------------------------------------------- windows helpers
+
+def _launcher(args):
+    """(target, arguments) for a shortcut that starts this copy of GameSync."""
+    if FROZEN:
+        return sys.executable, args
+    return _pythonw(), f"-m gamesync {args}"
+
+
+def _pythonw():
+    d = os.path.dirname(sys.executable)
+    w = os.path.join(d, "pythonw.exe")
+    return w if os.path.exists(w) else sys.executable
+
+
+def _shortcut(lnk, args, desc):
+    q = lambda v: str(v).replace("'", "''")
+    target, arguments = _launcher(args)
+    workdir = os.path.dirname(sys.executable) if FROZEN else PROJECT_DIR
+    ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(lnk)}');"
+          f"$s.TargetPath='{q(target)}';$s.Arguments='{q(arguments)}';"
+          f"$s.WorkingDirectory='{q(workdir)}';$s.Description='{q(desc)}';$s.Save()")
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, timeout=30,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def _startup_lnk():
+    return os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu",
+                        "Programs", "Startup", "GameSync.lnk")
+
+
+def _startmenu_lnk():
+    return os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu",
+                        "Programs", "GameSync.lnk")
+
+
+def _pick_folder(initial=None):
+    if paths.os_name() == "android":
+        raise ValueError("Type or paste the folder path on Android.")
+    with STATE.dialog_lock:
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        p = filedialog.askdirectory(parent=root, mustexist=True,
+                                    initialdir=initial if initial and os.path.isdir(initial)
+                                    else os.path.expanduser("~"),
+                                    title="Choose the folder where the game keeps its saves")
+        root.destroy()
+        return os.path.normpath(p) if p else None
+
+
+def open_window(port):
+    url = f"http://127.0.0.1:{port}/"
+    if paths.os_name() == "android":
+        return                                  # the Android app shows its own window
+    if paths.os_name() == "windows":
+        cands = [os.path.join(os.environ.get(v, ""), "Microsoft", "Edge", "Application", "msedge.exe")
+                 for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
+        cands += [os.path.join(os.environ.get(v, ""), "Google", "Chrome", "Application", "chrome.exe")
+                  for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
+        for exe in cands:
+            if os.path.isfile(exe):
+                profile = os.path.join(paths.data_dir(), "window")
+                subprocess.Popen([exe, f"--app={url}", "--window-size=1280,860",
+                                  f"--user-data-dir={profile}", "--no-first-run",
+                                  "--disable-features=Translate"])
+                return
+    webbrowser.open(url)
+
+
+# --------------------------------------------------------------------------- http
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    server_version = "GameSync"
+
+    def log_message(self, *a):
+        pass
+
+    # helpers
+    def _host_ok(self):
+        host = (self.headers.get("Host") or "").split(":")[0]
+        return host in ("127.0.0.1", "localhost")
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj, default=str).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if not n:
+            return {}
+        return json.loads(self.rfile.read(n) or b"{}")
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._json({"error": "forbidden"}, 403)
+        path = self.path.split("?")[0]
+        if path in ("/", "/index.html"):
+            with open(os.path.join(UI_DIR, "index.html"), "rb") as fh:
+                body = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        routes = {"/api/ping": lambda: {"app": "gamesync", "version": VERSION},
+                  "/api/state": self.api_state,
+                  "/api/suggestions": lambda: STATE.suggestions,
+                  "/api/log": self.api_log}
+        fn = routes.get(path)
+        if not fn:
+            return self._json({"error": "not found"}, 404)
+        try:
+            self._json(fn())
+        except Exception as ex:
+            traceback.print_exc()
+            self._json({"error": str(ex)}, 500)
+
+    def do_POST(self):
+        if not self._host_ok() or self.headers.get("X-GameSync") != "1":
+            return self._json({"error": "forbidden"}, 403)
+        path = self.path.split("?")[0]
+        routes = {
+            "/api/scan": self.api_scan, "/api/apply": self.api_apply, "/api/skip": self.api_skip,
+            "/api/settings": self.api_settings, "/api/test-server": self.api_test_server,
+            "/api/pick-folder": self.api_pick_folder, "/api/rule": self.api_rule,
+            "/api/entry": self.api_entry, "/api/entry/delete": self.api_entry_delete,
+            "/api/suggestions": self.api_suggestions, "/api/dismiss": self.api_dismiss,
+            "/api/open": self.api_open, "/api/conflicts/restore": self.api_restore,
+            "/api/autostart": self.api_autostart, "/api/startmenu": self.api_startmenu,
+        }
+        fn = routes.get(path)
+        if not fn:
+            return self._json({"error": "not found"}, 404)
+        try:
+            self._json(fn(self._body()))
+        except (ValueError, SyncthingError, OSError) as ex:
+            self._json({"error": str(ex)}, 400)
+        except Exception as ex:
+            traceback.print_exc()
+            self._json({"error": str(ex)}, 500)
+
+    # --- GET
+    def api_state(self):
+        s = st.load()
+        hist = conflicts.load_history()
+        return {
+            "version": VERSION, "os": paths.os_name(), "device": s.get("device_name"),
+            "server_configured": bool(s["server"].get("url") and s["server"].get("api_key")),
+            "error": STATE.error, "summary": STATE.summary,
+            "job": {k: (v[-200:] if k == "lines" else v) for k, v in STATE.job.items()},
+            "settings": st.public(s),
+            "autostart": os.path.exists(_startup_lnk()),
+            "startmenu": os.path.exists(_startmenu_lnk()),
+            "conflicts": [dict(r, index=i) for i, r in enumerate(hist)][-60:][::-1],
+            "next_scan": STATE.next_scan, "data_dir": paths.data_dir(),
+        }
+
+    def api_log(self):
+        try:
+            with open(core.LOG_FILE, encoding="utf-8", errors="replace") as fh:
+                return {"lines": fh.read().splitlines()[-400:]}
+        except OSError:
+            return {"lines": []}
+
+    # --- POST
+    def api_scan(self, b):
+        ok = _start_job("scan", lambda: _scan(auto_apply=False))
+        return {"started": ok}
+
+    def api_apply(self, b):
+        ids = b.get("ids") or None
+        ok = _start_job("apply", lambda: _apply(ids))
+        return {"started": ok}
+
+    def api_skip(self, b):
+        s = st.load()
+        skip = set(s.get("skip", []))
+        (skip.add if b.get("skip") else skip.discard)(b["id"])
+        s["skip"] = sorted(skip)
+        st.save(s)
+        _start_job("scan", lambda: _scan(False))
+        return {"ok": True}
+
+    def api_settings(self, b):
+        s = st.load()
+        for k in ("device_name", "auto_apply", "auto_resolve_conflicts"):
+            if k in b:
+                s[k] = b[k]
+        if "local_url" in b:
+            s.setdefault("local", {})["url"] = b["local_url"].strip().rstrip("/")
+        if b.get("local_key"):
+            s.setdefault("local", {})["api_key"] = b["local_key"].strip()
+        if "interval_min" in b:
+            s["interval_s"] = max(1, int(b["interval_min"])) * 60
+        if "library_roots" in b:
+            s["library_roots"] = [r for r in b["library_roots"] if r]
+        if "server_url" in b:
+            s["server"]["url"] = b["server_url"].strip().rstrip("/")
+        if b.get("server_key"):
+            s["server"]["api_key"] = b["server_key"].strip()
+        st.save(s)
+        STATE.next_scan = 0
+        return {"ok": True}
+
+    def api_test_server(self, b):
+        s = st.load()
+        url = (b.get("url") or s["server"]["url"]).strip().rstrip("/")
+        key = (b.get("key") or s["server"]["api_key"]).strip()
+        tried = [url] if url.startswith("http") else [f"https://{url}", f"http://{url}"]
+        last = None
+        for u in tried:
+            if ":" not in u.split("//", 1)[1]:
+                u = u + ":8384"
+            try:
+                srv = Syncthing(u, key, name="server")
+                v = srv.version()
+                n = len(srv.folders())
+                return {"ok": True, "url": u, "version": v, "folders": n}
+            except SyncthingError as ex:
+                last = str(ex)
+        return {"ok": False, "error": last}
+
+    def api_pick_folder(self, b):
+        return {"path": _pick_folder(b.get("initial"))}
+
+    def api_rule(self, b):
+        p = os.path.normpath(b["path"])
+        if not os.path.isdir(p):
+            raise ValueError("That folder does not exist on this device.")
+        r = suggest.rule_for(p)
+        r["id"] = suggest.unique_id(r["name"])
+        try:
+            files = os.listdir(p)
+        except OSError:
+            files = []
+        r["files"] = len(files)
+        r["sample"] = files[:8]
+        return r
+
+    def api_entry(self, b):
+        e = b["entry"]
+        if not e.get("id"):
+            e["id"] = suggest.unique_id(e.get("name", ""))
+        saved = catalog.save_entry(e)
+        core.log(f"Catalog: saved '{saved['name']}' ({saved['id']}); it will sync to your other devices")
+        STATE.next_scan = 0
+        return {"ok": True, "entry": saved}
+
+    def api_entry_delete(self, b):
+        eid = catalog.slug(b["id"])
+        f = os.path.join(catalog.catalog_dir(), eid + ".json")
+        builtin_ids = {e["id"] for e in catalog.load_builtin()[0]}
+        if eid in builtin_ids:
+            catalog._write_json(f, {"id": eid, "deleted": True})
+        elif os.path.exists(f):
+            os.remove(f)
+        core.log(f"Catalog: removed {eid} (its saves and NAS folder are not touched)")
+        STATE.next_scan = 0
+        return {"ok": True}
+
+    def api_suggestions(self, b):
+        _run_suggestions()
+        return {"started": True}
+
+    def api_dismiss(self, b):
+        s = st.load()
+        s.setdefault("dismissed", [])
+        if b.get("path") and b["path"] not in s["dismissed"]:
+            s["dismissed"].append(b["path"])
+        st.save(s)
+        items = STATE.suggestions.get("items") or []
+        STATE.suggestions["items"] = [i for i in items if i["path"] != b.get("path")]
+        return {"ok": True}
+
+    def api_open(self, b):
+        p = b.get("path")
+        if not p or not os.path.exists(p):
+            raise ValueError("That folder does not exist on this device.")
+        if paths.os_name() == "windows":
+            os.startfile(p)
+        elif paths.os_name() == "android":
+            raise ValueError(f"Open it in a file manager: {p}")
+        else:
+            subprocess.Popen(["xdg-open", p])
+        return {"ok": True}
+
+    def api_restore(self, b):
+        target = conflicts.restore(int(b["index"]))
+        core.log(f"Restored an archived copy to {target}")
+        return {"ok": True, "path": target}
+
+    def api_autostart(self, b):
+        lnk = _startup_lnk()
+        if b.get("enabled"):
+            _shortcut(lnk, "run --no-window", "GameSync background sync")
+        elif os.path.exists(lnk):
+            os.remove(lnk)
+        return {"ok": True, "enabled": os.path.exists(lnk)}
+
+    def api_startmenu(self, b):
+        _shortcut(_startmenu_lnk(), "run", "GameSync")
+        return {"ok": True}
+
+
+def _already_running(port):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=2) as r:
+            return json.loads(r.read()).get("app") == "gamesync"
+    except (OSError, ValueError):
+        return False
+
+
+def main(open_window_now=True):
+    s = st.load()
+    port = int(s.get("ui_port", 8765))
+    if _already_running(port):
+        if open_window_now:
+            open_window(port)
+        return
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv.daemon_threads = True
+    threading.Thread(target=_loop, daemon=True).start()
+    core.log(f"GameSync {VERSION} started on this device ({s.get('device_name')})")
+    if open_window_now:
+        threading.Timer(0.5, open_window, args=(port,)).start()
+    srv.serve_forever()

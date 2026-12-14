@@ -1,0 +1,1056 @@
+{
+  "version": 1,
+  "about": "Built-in save locations. Rules marked unverified only match an existing save folder and never create one. 'source' records where each entry's paths come from.",
+  "entries": [
+    {
+      "id": "retroarch",
+      "name": "RetroArch (NES, SNES, GB/GBA, Genesis, N64, PS1 and more)",
+      "kind": "system",
+      "source": "checked on a real install + OpenSave presets",
+      "notes": "Save files are named after ROM files: keep ROM names identical on every device.",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "retroarch.exe"
+            ],
+            "config": "retroarch.cfg",
+            "key": "savefile_directory",
+            "fallback": "saves"
+          },
+          {
+            "config": "%APPDATA%/RetroArch/retroarch.cfg",
+            "key": "savefile_directory"
+          },
+          {
+            "path": "%APPDATA%/RetroArch/saves",
+            "installed_if": "%APPDATA%/RetroArch/retroarch.cfg"
+          }
+        ],
+        "linux": [
+          {
+            "config": "%XDG_CONFIG%/retroarch/retroarch.cfg",
+            "key": "savefile_directory"
+          },
+          {
+            "path": "%XDG_CONFIG%/retroarch/saves",
+            "installed_if": "%XDG_CONFIG%/retroarch"
+          },
+          {
+            "config": "%FLATPAK%/org.libretro.RetroArch/config/retroarch/retroarch.cfg",
+            "key": "savefile_directory"
+          },
+          {
+            "path": "%FLATPAK%/org.libretro.RetroArch/config/retroarch/saves",
+            "installed_if": "%FLATPAK%/org.libretro.RetroArch"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "switch",
+      "name": "Nintendo Switch (Eden, Citron, yuzu, Suyu, Sudachi)",
+      "kind": "system",
+      "source": "checked on a real install + OpenSave presets",
+      "notes": "Synced per user profile: the profile ID is random per install, so each device's own profile folder is used and the ID never enters the synced data.",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "eden.exe",
+              "citron.exe",
+              "yuzu.exe",
+              "suyu.exe",
+              "sudachi.exe"
+            ],
+            "installed_if": "user",
+            "save": "user/nand/user/save/0000000000000000/*"
+          },
+          {
+            "path": "%APPDATA%/eden/nand/user/save/0000000000000000/*",
+            "installed_if": "%APPDATA%/eden"
+          },
+          {
+            "path": "%APPDATA%/citron/nand/user/save/0000000000000000/*",
+            "installed_if": "%APPDATA%/citron"
+          },
+          {
+            "path": "%APPDATA%/yuzu/nand/user/save/0000000000000000/*",
+            "installed_if": "%APPDATA%/yuzu"
+          },
+          {
+            "path": "%APPDATA%/suyu/nand/user/save/0000000000000000/*",
+            "installed_if": "%APPDATA%/suyu"
+          },
+          {
+            "path": "%APPDATA%/sudachi/nand/user/save/0000000000000000/*",
+            "installed_if": "%APPDATA%/sudachi"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/eden/nand/user/save/0000000000000000/*",
+            "installed_if": "%XDG_DATA%/eden"
+          },
+          {
+            "path": "%XDG_DATA%/citron/nand/user/save/0000000000000000/*",
+            "installed_if": "%XDG_DATA%/citron"
+          },
+          {
+            "path": "%XDG_DATA%/yuzu/nand/user/save/0000000000000000/*",
+            "installed_if": "%XDG_DATA%/yuzu"
+          },
+          {
+            "path": "%XDG_DATA%/suyu/nand/user/save/0000000000000000/*",
+            "installed_if": "%XDG_DATA%/suyu"
+          },
+          {
+            "path": "%XDG_DATA%/sudachi/nand/user/save/0000000000000000/*",
+            "installed_if": "%XDG_DATA%/sudachi"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "3ds",
+      "name": "Nintendo 3DS (Azahar, Citra, Lime3DS)",
+      "kind": "system",
+      "source": "checked on a real install + OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "config": "%APPDATA%/Azahar/config/qt-config.ini",
+            "key": "sdmc_directory",
+            "append": "Nintendo 3DS"
+          },
+          {
+            "config": "%APPDATA%/Lime3DS/config/qt-config.ini",
+            "key": "sdmc_directory",
+            "append": "Nintendo 3DS"
+          },
+          {
+            "config": "%APPDATA%/Citra/config/qt-config.ini",
+            "key": "sdmc_directory",
+            "append": "Nintendo 3DS"
+          },
+          {
+            "exe": [
+              "azahar.exe",
+              "citra-qt.exe",
+              "lime3ds.exe"
+            ],
+            "installed_if": "user",
+            "save": "user/sdmc/Nintendo 3DS"
+          },
+          {
+            "path": "%APPDATA%/Azahar/sdmc/Nintendo 3DS",
+            "installed_if": "%APPDATA%/Azahar"
+          },
+          {
+            "path": "%APPDATA%/Lime3DS/sdmc/Nintendo 3DS",
+            "installed_if": "%APPDATA%/Lime3DS"
+          },
+          {
+            "path": "%APPDATA%/Citra/sdmc/Nintendo 3DS",
+            "installed_if": "%APPDATA%/Citra"
+          }
+        ],
+        "linux": [
+          {
+            "config": "%XDG_CONFIG%/azahar-emu/qt-config.ini",
+            "key": "sdmc_directory",
+            "append": "Nintendo 3DS"
+          },
+          {
+            "path": "%XDG_DATA%/azahar-emu/sdmc/Nintendo 3DS",
+            "installed_if": "%XDG_DATA%/azahar-emu"
+          },
+          {
+            "path": "%FLATPAK%/org.azahar_emu.Azahar/data/azahar-emu/sdmc/Nintendo 3DS",
+            "installed_if": "%FLATPAK%/org.azahar_emu.Azahar"
+          },
+          {
+            "path": "%XDG_DATA%/lime3ds-emu/sdmc/Nintendo 3DS",
+            "installed_if": "%XDG_DATA%/lime3ds-emu"
+          },
+          {
+            "path": "%XDG_DATA%/citra-emu/sdmc/Nintendo 3DS",
+            "installed_if": "%XDG_DATA%/citra-emu"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "ds-melonds",
+      "name": "Nintendo DS (melonDS)",
+      "kind": "system",
+      "source": "checked on a real install",
+      "notes": "melonDS only uses a shared save folder when 'Save file path' is set in its settings; otherwise saves sit next to each ROM and are not synced.",
+      "ignore": [
+        "sync.ffs_db"
+      ],
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "melonds.exe"
+            ],
+            "config": "melonDS.toml",
+            "key": "SaveFilePath"
+          },
+          {
+            "config": "%APPDATA%/melonDS/melonDS.toml",
+            "key": "SaveFilePath"
+          }
+        ],
+        "linux": [
+          {
+            "config": "%XDG_CONFIG%/melonDS/melonDS.toml",
+            "key": "SaveFilePath"
+          },
+          {
+            "config": "%FLATPAK%/net.kuribo64.melonDS/config/melonDS/melonDS.toml",
+            "key": "SaveFilePath"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "ds-desmume",
+      "name": "Nintendo DS (DeSmuME)",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "desmume.exe",
+              "desmume-vs2019-x64-release.exe"
+            ],
+            "save": "Battery",
+            "unverified": true
+          },
+          {
+            "path": "%APPDATA%/DeSmuME/Battery",
+            "unverified": true
+          }
+        ],
+        "linux": [],
+        "android": []
+      }
+    },
+    {
+      "id": "gamecube",
+      "name": "GameCube memory cards, USA (Dolphin)",
+      "kind": "system",
+      "source": "checked on a real install",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "dolphin.exe"
+            ],
+            "installed_if": "User",
+            "save": "User/GC/USA"
+          },
+          {
+            "path": "%DOCUMENTS%/Dolphin Emulator/GC/USA",
+            "installed_if": "%DOCUMENTS%/Dolphin Emulator"
+          },
+          {
+            "path": "%APPDATA%/Dolphin Emulator/GC/USA",
+            "installed_if": "%APPDATA%/Dolphin Emulator"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/dolphin-emu/GC/USA",
+            "installed_if": "%XDG_DATA%/dolphin-emu"
+          },
+          {
+            "path": "%FLATPAK%/org.DolphinEmu.dolphin-emu/data/dolphin-emu/GC/USA",
+            "installed_if": "%FLATPAK%/org.DolphinEmu.dolphin-emu"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "gamecube-eur",
+      "name": "GameCube memory cards, Europe (Dolphin)",
+      "kind": "system",
+      "source": "same layout as the USA folder",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "dolphin.exe"
+            ],
+            "installed_if": "User",
+            "save": "User/GC/EUR",
+            "unverified": true
+          },
+          {
+            "path": "%DOCUMENTS%/Dolphin Emulator/GC/EUR",
+            "unverified": true
+          },
+          {
+            "path": "%APPDATA%/Dolphin Emulator/GC/EUR",
+            "unverified": true
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/dolphin-emu/GC/EUR",
+            "unverified": true
+          },
+          {
+            "path": "%FLATPAK%/org.DolphinEmu.dolphin-emu/data/dolphin-emu/GC/EUR",
+            "unverified": true
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "wii",
+      "name": "Wii (Dolphin)",
+      "kind": "system",
+      "source": "Dolphin user-folder layout",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "dolphin.exe"
+            ],
+            "installed_if": "User/Wii",
+            "save": "User/Wii/title"
+          },
+          {
+            "path": "%DOCUMENTS%/Dolphin Emulator/Wii/title",
+            "installed_if": "%DOCUMENTS%/Dolphin Emulator/Wii"
+          },
+          {
+            "path": "%APPDATA%/Dolphin Emulator/Wii/title",
+            "installed_if": "%APPDATA%/Dolphin Emulator/Wii"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/dolphin-emu/Wii/title",
+            "installed_if": "%XDG_DATA%/dolphin-emu/Wii"
+          },
+          {
+            "path": "%FLATPAK%/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Wii/title",
+            "installed_if": "%FLATPAK%/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Wii"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "wiiu",
+      "name": "Wii U (Cemu)",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "cemu.exe"
+            ],
+            "installed_if": "mlc01",
+            "save": "mlc01/usr/save"
+          },
+          {
+            "path": "%APPDATA%/Cemu/mlc01/usr/save",
+            "installed_if": "%APPDATA%/Cemu/mlc01"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/Cemu/mlc01/usr/save",
+            "installed_if": "%XDG_DATA%/Cemu/mlc01"
+          },
+          {
+            "path": "%FLATPAK%/info.cemu.Cemu/data/Cemu/mlc01/usr/save",
+            "unverified": true
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "ps1-duckstation",
+      "name": "PlayStation memory cards (DuckStation)",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "duckstation-qt-x64-releaseltcg.exe",
+              "duckstation-qt.exe"
+            ],
+            "installed_if": "portable.txt",
+            "save": "memcards"
+          },
+          {
+            "path": "%LOCALAPPDATA%/DuckStation/memcards",
+            "installed_if": "%LOCALAPPDATA%/DuckStation"
+          },
+          {
+            "path": "%DOCUMENTS%/DuckStation/memcards",
+            "installed_if": "%DOCUMENTS%/DuckStation"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/duckstation/memcards",
+            "installed_if": "%XDG_DATA%/duckstation"
+          },
+          {
+            "path": "%FLATPAK%/org.duckstation.DuckStation/data/duckstation/memcards",
+            "installed_if": "%FLATPAK%/org.duckstation.DuckStation"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "ps2",
+      "name": "PlayStation 2 memory cards (PCSX2)",
+      "kind": "system",
+      "source": "checked on a real install + OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "pcsx2-qt.exe",
+              "pcsx2.exe"
+            ],
+            "installed_if": "portable.ini",
+            "config": "inis/PCSX2.ini",
+            "key": "MemoryCards",
+            "fallback": "memcards"
+          },
+          {
+            "exe": [
+              "pcsx2-qt.exe",
+              "pcsx2.exe"
+            ],
+            "installed_if": "portable.txt",
+            "config": "inis/PCSX2.ini",
+            "key": "MemoryCards",
+            "fallback": "memcards"
+          },
+          {
+            "config": "%DOCUMENTS%/PCSX2/inis/PCSX2.ini",
+            "key": "MemoryCards",
+            "relative_to": "%DOCUMENTS%/PCSX2"
+          },
+          {
+            "path": "%DOCUMENTS%/PCSX2/memcards",
+            "installed_if": "%DOCUMENTS%/PCSX2"
+          }
+        ],
+        "linux": [
+          {
+            "config": "%XDG_CONFIG%/PCSX2/inis/PCSX2.ini",
+            "key": "MemoryCards",
+            "relative_to": "%XDG_CONFIG%/PCSX2"
+          },
+          {
+            "path": "%XDG_CONFIG%/PCSX2/memcards",
+            "installed_if": "%XDG_CONFIG%/PCSX2"
+          },
+          {
+            "path": "%FLATPAK%/net.pcsx2.PCSX2/config/PCSX2/memcards",
+            "installed_if": "%FLATPAK%/net.pcsx2.PCSX2"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "ps3",
+      "name": "PlayStation 3 (RPCS3)",
+      "kind": "system",
+      "source": "checked on a real install + OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "rpcs3.exe"
+            ],
+            "save": "dev_hdd0/home/00000001/savedata"
+          },
+          {
+            "path": "%APPDATA%/rpcs3/dev_hdd0/home/00000001/savedata",
+            "unverified": true
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_CONFIG%/rpcs3/dev_hdd0/home/00000001/savedata",
+            "installed_if": "%XDG_CONFIG%/rpcs3"
+          },
+          {
+            "path": "%FLATPAK%/net.rpcs3.RPCS3/config/rpcs3/dev_hdd0/home/00000001/savedata",
+            "installed_if": "%FLATPAK%/net.rpcs3.RPCS3"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "ps4",
+      "name": "PlayStation 4 (shadPS4)",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "shadps4.exe"
+            ],
+            "installed_if": "user",
+            "save": "user/savedata"
+          },
+          {
+            "path": "%APPDATA%/shadPS4/user/savedata",
+            "installed_if": "%APPDATA%/shadPS4"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/shadPS4/user/savedata",
+            "installed_if": "%XDG_DATA%/shadPS4"
+          },
+          {
+            "path": "%FLATPAK%/net.shadps4.shadPS4/data/shadps4/user/savedata",
+            "unverified": true
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "psp",
+      "name": "PSP (PPSSPP)",
+      "kind": "system",
+      "source": "PPSSPP folder layout",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "ppssppwindows64.exe",
+              "ppssppwindows.exe"
+            ],
+            "installed_if": "memstick",
+            "save": "memstick/PSP/SAVEDATA"
+          },
+          {
+            "path": "%DOCUMENTS%/PPSSPP/PSP/SAVEDATA",
+            "installed_if": "%DOCUMENTS%/PPSSPP"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_CONFIG%/ppsspp/PSP/SAVEDATA",
+            "installed_if": "%XDG_CONFIG%/ppsspp"
+          },
+          {
+            "path": "%FLATPAK%/org.ppsspp.PPSSPP/config/ppsspp/PSP/SAVEDATA",
+            "installed_if": "%FLATPAK%/org.ppsspp.PPSSPP"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "vita",
+      "name": "PS Vita (Vita3K)",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "path": "%APPDATA%/Vita3K/Vita3K/ux0/user/00/savedata",
+            "installed_if": "%APPDATA%/Vita3K"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/Vita3K/Vita3K/ux0/user/00/savedata",
+            "installed_if": "%XDG_DATA%/Vita3K"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "xbox360",
+      "name": "Xbox 360 (Xenia)",
+      "kind": "system",
+      "source": "checked on a real install",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "xenia.exe",
+              "xenia_canary.exe"
+            ],
+            "installed_if": "portable.txt",
+            "save": "content"
+          },
+          {
+            "path": "%DOCUMENTS%/Xenia/content",
+            "installed_if": "%DOCUMENTS%/Xenia"
+          }
+        ],
+        "linux": [],
+        "android": []
+      }
+    },
+    {
+      "id": "n64-project64",
+      "name": "Nintendo 64 (Project64)",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "project64.exe"
+            ],
+            "save": "Save"
+          },
+          {
+            "path": "%APPDATA%/Project64/Save",
+            "unverified": true
+          }
+        ],
+        "linux": [],
+        "android": []
+      }
+    },
+    {
+      "id": "n64-mupen64plus",
+      "name": "Nintendo 64 (Mupen64Plus, simple64)",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "path": "%APPDATA%/Mupen64Plus/save",
+            "unverified": true
+          },
+          {
+            "path": "%APPDATA%/simple64/saves",
+            "unverified": true
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/mupen64plus/save",
+            "unverified": true
+          },
+          {
+            "path": "%XDG_DATA%/simple64/saves",
+            "unverified": true
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "nes-fceux",
+      "name": "NES (FCEUX)",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "fceux.exe",
+              "fceux64.exe"
+            ],
+            "save": "sav"
+          }
+        ],
+        "linux": [
+          {
+            "path": "~/.fceux/sav",
+            "unverified": true
+          },
+          {
+            "path": "%XDG_CONFIG%/fceux/sav",
+            "unverified": true
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "nes-mesen",
+      "name": "NES, SNES, GB, PC Engine (Mesen)",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "mesen.exe"
+            ],
+            "save": "Saves",
+            "unverified": true
+          },
+          {
+            "path": "%DOCUMENTS%/Mesen2/Saves",
+            "installed_if": "%DOCUMENTS%/Mesen2"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_CONFIG%/Mesen2/Saves",
+            "unverified": true
+          },
+          {
+            "path": "%XDG_DATA%/Mesen2/Saves",
+            "unverified": true
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "snes-snes9x",
+      "name": "SNES (Snes9x)",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "snes9x-x64.exe",
+              "snes9x.exe"
+            ],
+            "save": "Saves"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_CONFIG%/snes9x",
+            "unverified": true
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "scummvm",
+      "name": "ScummVM",
+      "kind": "system",
+      "source": "OpenSave presets",
+      "platforms": {
+        "windows": [
+          {
+            "path": "%APPDATA%/ScummVM/Saved games",
+            "installed_if": "%APPDATA%/ScummVM"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/scummvm/saves",
+            "installed_if": "%XDG_DATA%/scummvm"
+          },
+          {
+            "path": "%FLATPAK%/org.scummvm.ScummVM/data/scummvm/saves",
+            "installed_if": "%FLATPAK%/org.scummvm.ScummVM"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "soh",
+      "name": "Ocarina of Time (Ship of Harkinian)",
+      "kind": "game",
+      "source": "checked on a real install + the project's README",
+      "ignore": [
+        ".owncloudsync.log",
+        ".nextcloudsync.log"
+      ],
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "soh.exe"
+            ],
+            "save": "Save"
+          }
+        ],
+        "linux": [
+          {
+            "exe": [
+              "soh.appimage"
+            ],
+            "installed_if": "shipofharkinian.json",
+            "save": "Save"
+          },
+          {
+            "path": "%XDG_DATA%/soh/Save",
+            "installed_if": "%XDG_DATA%/soh"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "spaghettikart",
+      "name": "Mario Kart 64 (SpaghettiKart)",
+      "kind": "game",
+      "source": "checked on a real install",
+      "notes": "The save is the single file default.sav in the game folder; everything else is ignored.",
+      "ignore": [
+        "!/default.sav",
+        "*"
+      ],
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "spaghettify.exe",
+              "spaghettikart.exe"
+            ],
+            "save": "."
+          }
+        ],
+        "linux": [
+          {
+            "exe": [
+              "spaghetti.appimage"
+            ],
+            "save": ".",
+            "unverified": true
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "ghostship",
+      "name": "Super Mario 64 (Ghostship)",
+      "kind": "game",
+      "source": "the project's source code",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "ghostship.exe"
+            ],
+            "save": "saves"
+          }
+        ],
+        "linux": [
+          {
+            "exe": [
+              "ghostship.appimage"
+            ],
+            "save": "saves",
+            "unverified": true
+          },
+          {
+            "path": "%XDG_DATA%/sm64/saves",
+            "unverified": true
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "dusk",
+      "name": "Twilight Princess (Dusk)",
+      "kind": "game",
+      "source": "checked on a real install (Windows); third-party guide (Linux)",
+      "notes": "Synced at the memory-card level (the folder holding the .gci files).",
+      "ignore": [
+        "config.json",
+        "imgui.ini",
+        "texture_replacements",
+        "texture_dumps",
+        "test",
+        "logs",
+        "*.db"
+      ],
+      "platforms": {
+        "windows": [
+          {
+            "path": "%APPDATA%/TwilitRealm/Dusk/USA/Card A",
+            "installed_if": "%APPDATA%/TwilitRealm/Dusk"
+          },
+          {
+            "path": "%APPDATA%/TwilitRealm/Dusk/EUR/Card A",
+            "installed_if": "%APPDATA%/TwilitRealm/Dusk/EUR"
+          },
+          {
+            "path": "%APPDATA%/TwilitRealm/Dusk/JAP/Card A",
+            "installed_if": "%APPDATA%/TwilitRealm/Dusk/JAP"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_DATA%/TwilitRealm/Dusk/USA/Card A",
+            "installed_if": "%XDG_DATA%/TwilitRealm/Dusk",
+            "unverified": true
+          },
+          {
+            "path": "%XDG_DATA%/TwilitRealm/Dusk/EUR/Card A",
+            "unverified": true
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "unleashedrecomp",
+      "name": "Sonic Unleashed (Unleashed Recompiled)",
+      "kind": "game",
+      "source": "PCGamingWiki and the project's docs",
+      "platforms": {
+        "windows": [
+          {
+            "exe": [
+              "unleashedrecomp.exe"
+            ],
+            "installed_if": "portable.txt",
+            "save": "save"
+          },
+          {
+            "path": "%APPDATA%/UnleashedRecomp/save",
+            "installed_if": "%APPDATA%/UnleashedRecomp"
+          }
+        ],
+        "linux": [
+          {
+            "path": "%XDG_CONFIG%/UnleashedRecomp/save",
+            "installed_if": "%XDG_CONFIG%/UnleashedRecomp"
+          }
+        ],
+        "android": []
+      }
+    },
+    {
+      "id": "infinitefusion",
+      "name": "Pokémon Infinite Fusion",
+      "kind": "game",
+      "source": "checked on a real install",
+      "platforms": {
+        "windows": [
+          {
+            "path": "%APPDATA%/infinitefusion",
+            "installed_if": "%APPDATA%/infinitefusion"
+          }
+        ],
+        "linux": [],
+        "android": []
+      }
+    }
+  ],
+  "families": [
+    {
+      "family": "n64recomp",
+      "id_template": "{slug}",
+      "name_template": "{name} (N64 recompilation)",
+      "kind": "game",
+      "source": "checked on real installs (Zelda64Recompiled, BanjoRecompiled)",
+      "platforms": {
+        "windows": [
+          {
+            "glob": "%LOCALAPPDATA%/*Recompiled",
+            "save": "saves"
+          }
+        ],
+        "linux": [
+          {
+            "glob": "%XDG_CONFIG%/*Recompiled",
+            "save": "saves",
+            "unverified": true
+          }
+        ]
+      },
+      "names": {
+        "zelda64recompiled": "The Legend of Zelda: Majora's Mask",
+        "banjorecompiled": "Banjo-Kazooie",
+        "goemon64recompiled": "Mystical Ninja Starring Goemon",
+        "dinosaurplanetrecompiled": "Dinosaur Planet",
+        "mariokart64recompiled": "Mario Kart 64",
+        "starfox64recompiled": "Star Fox 64",
+        "papermario64recompiled": "Paper Mario",
+        "sm64recompiled": "Super Mario 64"
+      }
+    },
+    {
+      "family": "opengoal",
+      "id_template": "opengoal-{slug}",
+      "name_template": "{name} (OpenGOAL)",
+      "kind": "game",
+      "source": "checked on a real install",
+      "platforms": {
+        "windows": [
+          {
+            "glob": "%APPDATA%/OpenGOAL/jak*",
+            "save": "saves",
+            "require": "saves"
+          }
+        ],
+        "linux": [
+          {
+            "glob": "%XDG_DATA%/OpenGOAL/jak*",
+            "save": "saves",
+            "require": "saves"
+          }
+        ]
+      },
+      "names": {
+        "jak1": "Jak and Daxter: The Precursor Legacy",
+        "jak2": "Jak II",
+        "jak3": "Jak 3",
+        "jakx": "Jak X: Combat Racing"
+      }
+    },
+    {
+      "family": "libultraship",
+      "id_template": "{slug}",
+      "name_template": "{name} (Harbour Masters port)",
+      "kind": "game",
+      "confidence": "unverified",
+      "source": "libultraship ports keep their .o2r files and saves beside the program",
+      "platforms": {
+        "windows": [
+          {
+            "marker": ".o2r",
+            "saves": [
+              "Save",
+              "saves"
+            ]
+          }
+        ],
+        "linux": [
+          {
+            "marker": ".o2r",
+            "saves": [
+              "Save",
+              "saves"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

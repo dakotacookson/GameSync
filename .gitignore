@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+gamesync/_version.py
+build/
+dist/
+*.spec
+*.lnk
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+# Signing keys never go in the repository
+*.jks
+*.keystore
+*.p12

@@ -1,0 +1,54 @@
+"""Per-device settings (never synced: they hold this device's API keys)."""
+import json
+import os
+import socket
+
+from . import paths
+
+DEFAULTS = {
+    "device_name": socket.gethostname(),
+    "server": {"url": "", "api_key": "", "storage_root": "/storage"},
+    "local_config": "",          # path to this device's Syncthing config.xml; blank = find it
+    # This device's Syncthing, when its config file cannot be read (Android: Syncthing-Fork).
+    "local": {"url": "", "api_key": ""},
+    "library_roots": [],         # extra folders to search for emulators and ports
+    "auto_apply": False,         # False = show the plan and wait for "Apply"
+    "interval_s": 300,           # how often the background agent rescans
+    "ui_port": 8765,
+}
+
+
+def path():
+    return os.path.join(paths.data_dir(), "settings.json")
+
+
+def load():
+    s = json.loads(json.dumps(DEFAULTS))
+    try:
+        with open(path(), encoding="utf-8") as fh:
+            data = json.load(fh)
+        for k, v in data.items():
+            if isinstance(v, dict) and isinstance(s.get(k), dict):
+                s[k].update(v)
+            else:
+                s[k] = v
+    except (OSError, ValueError):
+        pass
+    return s
+
+
+def save(s):
+    tmp = path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(s, fh, indent=2)
+    os.replace(tmp, path())
+
+
+def public(s):
+    """Settings safe to show in the UI (API keys hidden)."""
+    out = json.loads(json.dumps(s))
+    if out.get("server", {}).get("api_key"):
+        out["server"]["api_key"] = "set"
+    if out.get("local", {}).get("api_key"):
+        out["local"]["api_key"] = "set"
+    return out

@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameSync</title>
+<style>
+:root{
+  --bg:#0e1015; --panel:#151821; --card:#1b1f2a; --card2:#20252f; --line:#2a303c; --line2:#343b49;
+  --text:#e8eaf0; --muted:#9aa3b4; --faint:#6c7487;
+  --accent:#7c6cff; --accent2:#9a8cff; --accent-bg:rgba(124,108,255,.14);
+  --ok:#35c98a; --ok-bg:rgba(53,201,138,.13); --warn:#f2a33a; --warn-bg:rgba(242,163,58,.13);
+  --bad:#ff5d7a; --bad-bg:rgba(255,93,122,.13); --info:#4cb8ff; --info-bg:rgba(76,184,255,.12);
+  --r:14px; --r-sm:10px;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Inter",sans-serif;
+  --mono:"Cascadia Mono","Consolas",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 var(--font);display:flex;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent2)}
+::selection{background:var(--accent-bg)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#2b3140;border-radius:10px;border:2px solid var(--bg)}
+
+/* sidebar */
+.sidebar{width:236px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 22px}
+.brand .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#7c6cff,#4cb8ff);display:grid;place-items:center;box-shadow:0 6px 18px rgba(124,108,255,.35)}
+.brand b{font-size:17px;letter-spacing:.2px}
+.brand small{display:block;color:var(--faint);font-size:11.5px;margin-top:-2px}
+.nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;margin:2px 0;border-radius:10px;color:var(--muted);text-decoration:none;cursor:pointer;font-weight:500}
+.nav a:hover{background:#1c2029;color:var(--text)}
+.nav a.on{background:var(--accent-bg);color:#fff}
+.nav a.on svg{color:var(--accent2)}
+.nav .count{margin-left:auto;background:var(--warn);color:#1b1200;font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;line-height:18px}
+.side-foot{margin-top:auto;padding:12px 10px 2px;border-top:1px solid var(--line)}
+.conn{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:6px 0}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+.dot.bad{background:var(--bad);box-shadow:0 0 0 3px var(--bad-bg)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)}
+
+/* main */
+main{flex:1;overflow:auto}
+.view{display:none;max-width:1180px;margin:0 auto;padding:30px 36px 60px}
+.view.on{display:block;animation:fade .18s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.head{display:flex;align-items:flex-end;gap:16px;margin-bottom:22px}
+.head h1{font-size:26px;margin:0;font-weight:650;letter-spacing:-.2px}
+.head p{margin:3px 0 0;color:var(--muted)}
+.head .grow{flex:1}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.card + .card{margin-top:16px}
+.card h2{font-size:15.5px;margin:0 0 4px;font-weight:620}
+.card .sub{color:var(--muted);margin:0 0 14px;font-size:13.5px}
+.row{display:flex;align-items:center;gap:12px}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)} .faint{color:var(--faint)}
+.mono{font-family:var(--mono);font-size:12.5px}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line2);background:var(--card2);padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:550;white-space:nowrap;transition:background .12s,border-color .12s,transform .05s}
+.btn:hover{background:#262c38;border-color:#414a5b}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(124,108,255,.3)}
+.btn.primary:hover{background:#6c5cf2}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+.btn.ghost:hover{background:#20252f;color:var(--text)}
+.btn.danger{color:var(--bad)}
+.btn.small{padding:5px 10px;font-size:12.5px;border-radius:8px}
+.btn.big{padding:12px 20px;font-size:15px;border-radius:12px}
+.btn[disabled]{opacity:.5;pointer-events:none}
+.btn svg{width:16px;height:16px}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;cursor:pointer;transition:border-color .12s}
+.stat:hover{border-color:var(--line2)}
+.stat .n{font-size:28px;font-weight:680;letter-spacing:-.5px;line-height:1.1}
+.stat .l{color:var(--muted);font-size:13px;margin-top:4px;display:flex;align-items:center;gap:7px}
+
+/* hero */
+.hero{display:flex;align-items:center;gap:20px;padding:22px 24px;border-radius:var(--r);border:1px solid var(--line);margin-bottom:16px;background:linear-gradient(120deg,rgba(124,108,255,.16),rgba(76,184,255,.06) 60%,transparent),var(--card)}
+.hero .icon{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;flex:none}
+.hero .icon svg{width:28px;height:28px}
+.hero h2{margin:0;font-size:19px}
+.hero p{margin:3px 0 0;color:var(--muted)}
+.hero.ok .icon{background:var(--ok-bg);color:var(--ok)}
+.hero.warn .icon{background:var(--warn-bg);color:var(--warn)}
+.hero.bad .icon{background:var(--bad-bg);color:var(--bad)}
+.hero.busy .icon{background:var(--accent-bg);color:var(--accent2)}
+
+/* pills */
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:20px;white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.off{background:#232835;color:var(--muted)}
+.pill.info{background:var(--info-bg);color:var(--info)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.tag{font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--faint);border:1px solid var(--line2);border-radius:6px;padding:0 6px}
+
+/* changes */
+.change{display:flex;gap:14px;padding:14px 4px;border-top:1px solid var(--line)}
+.change:first-of-type{border-top:0}
+.change ul{margin:6px 0 0;padding-left:18px;color:var(--muted)}
+.change li{margin:2px 0}
+.check{appearance:none;width:18px;height:18px;border:1.5px solid #4a5366;border-radius:5px;margin-top:2px;cursor:pointer;flex:none;display:grid;place-items:center}
+.check:checked{background:var(--accent);border-color:var(--accent)}
+.check:checked::after{content:"";width:9px;height:5px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+
+/* toolbar + grid */
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.search{flex:1;min-width:220px;position:relative}
+.search input{width:100%;padding:10px 12px 10px 38px;border-radius:11px;border:1px solid var(--line2);background:var(--card);outline:none}
+.search input:focus{border-color:var(--accent)}
+.search svg{position:absolute;left:12px;top:11px;width:17px;height:17px;color:var(--faint)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{padding:6px 12px;border-radius:20px;border:1px solid var(--line2);background:transparent;cursor:pointer;color:var(--muted);font-weight:550;font-size:13px}
+.chip.on{background:var(--accent-bg);border-color:transparent;color:#fff}
+.chip b{font-weight:650;color:var(--faint);margin-left:4px}
+.chip.on b{color:var(--accent2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.game{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;transition:border-color .12s,transform .12s}
+.game:hover{border-color:var(--line2)}
+.game.dim{opacity:.62}
+.game .top{display:flex;gap:12px;align-items:flex-start}
+.avatar{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:700;font-size:15px;flex:none;color:#fff;letter-spacing:.3px}
+.game h3{margin:0;font-size:14.5px;font-weight:620;line-height:1.3}
+.game .meta{display:flex;gap:8px;align-items:center;margin-top:5px;flex-wrap:wrap}
+.path{background:#151922;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-family:var(--mono);font-size:12px;color:#b9c0cf}
+.game .acts{display:flex;gap:6px;margin-top:auto}
+.empty{text-align:center;padding:50px 20px;color:var(--muted)}
+.empty svg{width:44px;height:44px;color:var(--ok);margin-bottom:10px}
+
+/* forms */
+label.f{display:block;font-weight:600;font-size:13px;margin:14px 0 6px}
+label.f:first-child{margin-top:0}
+.hint{color:var(--faint);font-size:12.5px;margin-top:5px}
+input.t,select.t,textarea.t{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line2);background:#141822;outline:none}
+textarea.t{min-height:76px;resize:vertical;font-family:var(--mono);font-size:12.5px}
+input.t:focus,select.t:focus,textarea.t:focus{border-color:var(--accent)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+details.adv{margin-top:16px;border:1px solid var(--line);border-radius:11px;padding:10px 14px;background:#181c25}
+details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
+.switch{position:relative;width:44px;height:24px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:#353c4b;border-radius:24px;cursor:pointer;transition:.15s}
+.switch span::before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.switch input:checked + span{background:var(--accent)}
+.switch input:checked + span::before{transform:translateX(20px)}
+.setting{display:flex;gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.setting:first-of-type{border-top:0;padding-top:4px}
+.setting .grow b{display:block;font-weight:600}
+.setting .grow span{color:var(--muted);font-size:13px}
+
+.pick{border:1.5px dashed #3a4254;border-radius:var(--r);padding:28px;text-align:center;background:#171b24}
+.pick svg{width:38px;height:38px;color:var(--accent2)}
+.explain{display:flex;gap:12px;align-items:flex-start;background:var(--accent-bg);border-radius:11px;padding:12px 14px;margin-top:14px}
+.explain svg{width:20px;height:20px;color:var(--accent2);flex:none;margin-top:1px}
+.sugg{display:flex;gap:12px;align-items:center;padding:11px 2px;border-top:1px solid var(--line)}
+.sugg:first-of-type{border-top:0}
+
+/* activity */
+.log{background:#0b0d12;border:1px solid var(--line);border-radius:11px;padding:12px 14px;font-family:var(--mono);font-size:12px;line-height:1.6;max-height:420px;overflow:auto;white-space:pre-wrap;color:#b8bfcd}
+.log .err{color:var(--bad)} .log .ok{color:var(--ok)}
+.progress{height:4px;border-radius:4px;background:#252b38;overflow:hidden;margin-top:12px}
+.progress i{display:block;height:100%;width:35%;background:linear-gradient(90deg,var(--accent),var(--info));border-radius:4px;animation:slide 1.2s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* banner */
+.banner{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:12px;margin-bottom:16px;border:1px solid}
+.banner.bad{background:var(--bad-bg);border-color:rgba(255,93,122,.3)}
+.banner.warn{background:var(--warn-bg);border-color:rgba(242,163,58,.3)}
+.banner.info{background:var(--info-bg);border-color:rgba(76,184,255,.3)}
+.banner svg{width:20px;height:20px;flex:none}
+
+/* modal + toast */
+.scrim{position:fixed;inset:0;background:rgba(5,6,10,.62);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.scrim.on{display:flex;animation:fade .15s}
+.modal{background:var(--panel);border:1px solid var(--line2);border-radius:18px;width:min(640px,100%);max-height:90vh;overflow:auto;padding:24px 26px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.modal h2{margin:0 0 4px;font-size:19px}
+.modal .foot{display:flex;gap:10px;justify-content:flex-end;margin-top:22px}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;margin-top:14px;font-size:13.5px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;word-break:break-all}
+.toasts{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:60}
+.toast{background:#232836;border:1px solid var(--line2);border-left:3px solid var(--accent);border-radius:11px;padding:11px 16px;min-width:260px;max-width:420px;box-shadow:0 12px 30px rgba(0,0,0,.35);animation:fade .2s}
+.toast.ok{border-left-color:var(--ok)} .toast.bad{border-left-color:var(--bad)}
+.steps{display:flex;gap:8px;margin:2px 0 18px}
+.steps span{flex:1;height:4px;border-radius:4px;background:#2a303c}
+.steps span.on{background:var(--accent)}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2"/><path d="M3 12A9 9 0 0 1 18.5 5.8"/><path d="M18 2v4h-4"/><path d="M6 22v-4h4"/></svg></div>
+    <div><b>GameSync</b><small>Saves on every device</small></div>
+  </div>
+  <nav class="nav">
+    <a data-view="overview"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Overview<span class="count" id="navCount" hidden></span></a>
+    <a data-view="games"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h4M8 9v4"/><path d="M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.6 5.8A3 3 0 0 0 5 17.7c1 0 1.9-.5 2.4-1.3L8.5 15h7l1.1 1.4c.5.8 1.4 1.3 2.4 1.3a3 3 0 0 0 2.9-3.3l-.6-5.8a4 4 0 0 0-4-3.6Z"/></svg>Games &amp; systems</a>
+    <a data-view="add"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add a game</a>
+    <a data-view="activity"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Activity</a>
+    <a data-view="settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>Settings</a>
+  </nav>
+  <div class="side-foot">
+    <div class="conn"><span class="dot" id="dotLocal"></span><span id="txtLocal">This device</span></div>
+    <div class="conn"><span class="dot" id="dotServer"></span><span id="txtServer">Sync server</span></div>
+    <div class="conn faint" id="txtScan" style="margin-top:8px"></div>
+  </div>
+</aside>
+
+<main>
+  <!-- OVERVIEW -->
+  <section class="view" id="view-overview">
+    <div class="head"><div class="grow"><h1>Overview</h1><p id="ovSub">Checking this device…</p></div>
+      <button class="btn" id="btnScan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Scan now</button>
+    </div>
+    <div id="ovBanner"></div>
+    <div id="hero"></div>
+    <div class="stats" id="stats"></div>
+    <div class="card" id="changesCard"></div>
+    <div class="card">
+      <div class="setting" style="padding:0">
+        <div class="grow"><b>Automatic mode</b><span>Apply new changes and resolve conflicts on its own, every time it scans. Everything is backed up first.</span></div>
+        <label class="switch"><input type="checkbox" id="ovAuto"><span></span></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- GAMES -->
+  <section class="view" id="view-games">
+    <div class="head"><div class="grow"><h1>Games &amp; systems</h1><p>Everything GameSync knows how to sync, and where it found it on this device.</p></div>
+      <button class="btn primary" data-go="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add a game</button>
+    </div>
+    <div class="toolbar">
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search games, systems and emulators"></div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <!-- ADD -->
+  <section class="view" id="view-add">
+    <div class="head"><div class="grow"><h1>Add a game</h1><p>Missed something? Show GameSync where the saves are and it will sync them everywhere.</p></div></div>
+    <div class="card" id="addCard"></div>
+    <div class="card">
+      <div class="row"><div class="grow"><h2>Saves we found that aren't synced yet</h2><p class="sub" style="margin:0">Folders on this device that look like game saves. Add one in a click.</p></div>
+        <button class="btn" id="btnSugg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Look again</button></div>
+      <div id="suggList" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <!-- ACTIVITY -->
+  <section class="view" id="view-activity">
+    <div class="head"><div class="grow"><h1>Activity</h1><p>What GameSync has been doing, and every conflict it resolved.</p></div></div>
+    <div class="card" id="jobCard"></div>
+    <div class="card"><h2>Conflicts</h2><p class="sub">When two devices change the same save before syncing, the newer copy is kept and the other is archived. Nothing is deleted.</p><div id="conflictList"></div></div>
+    <div class="card"><div class="row" style="margin-bottom:10px"><div class="grow"><h2 style="margin:0">Log</h2></div><button class="btn small" id="btnLog">Refresh</button></div><div class="log" id="logBox">Loading…</div></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view" id="view-settings">
+    <div class="head"><div class="grow"><h1>Settings</h1><p id="setSub"></p></div></div>
+    <div class="card">
+      <h2>Sync server</h2><p class="sub">The always-on Syncthing that keeps the copy of every save on your NAS.</p>
+      <div class="two">
+        <div><label class="f">Address</label><input class="t" id="sUrl" placeholder="https://192.168.1.20:8384"></div>
+        <div><label class="f">API key</label><input class="t" id="sKey" type="password" placeholder="Paste the server's API key"></div>
+      </div>
+      <div class="hint">Find the API key in the server's Syncthing web page under <b>Actions → Settings → General</b>.</div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="btnTest">Test connection</button><button class="btn primary" id="btnSaveServer">Save</button><span id="testOut" class="muted"></span></div>
+    </div>
+    <div class="card">
+      <h2>This device</h2>
+      <label class="f">Device name</label><input class="t" id="sName" style="max-width:360px">
+      <div class="hint" id="sLocal"></div>
+      <details id="localBox" style="margin-top:12px"><summary class="muted" style="cursor:pointer">This device's Syncthing (only if GameSync can't find it)</summary>
+        <p class="sub" style="margin-top:8px">On Windows and Linux GameSync finds Syncthing by itself. On Android, open Syncthing-Fork → Web GUI → Actions → Settings → General and copy the address and API key here.</p>
+        <div class="two"><div><label class="f">Address</label><input class="t" id="lUrl" placeholder="https://127.0.0.1:8384"></div>
+        <div><label class="f">API key</label><input class="t" id="lKey" type="password"></div></div>
+        <div class="row" style="margin-top:10px"><button class="btn primary" id="btnSaveLocal">Save and connect</button></div>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Automation</h2>
+      <div class="setting"><div class="grow"><b>Automatic mode</b><span>Apply changes without asking. Backups are always made first.</span></div><label class="switch"><input type="checkbox" id="sAuto"><span></span></label></div>
+      <div class="setting"><div class="grow"><b>Resolve conflicts automatically</b><span>Keep the newer copy and archive the other one.</span></div><label class="switch"><input type="checkbox" id="sConf"><span></span></label></div>
+      <div class="setting"><div class="grow"><b>Scan every</b><span>How often to look for new games, emulators and changes.</span></div>
+        <select class="t" id="sInt" style="width:150px"><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select></div>
+    </div>
+    <div class="card">
+      <h2>Where to look</h2><p class="sub">GameSync already searches every drive, Program Files, Steam libraries and your installed programs. Add a folder here if your games live somewhere deeper.</p>
+      <div id="rootsList"></div>
+      <button class="btn" id="btnAddRoot" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add a folder</button>
+    </div>
+    <div class="card" id="winCard">
+      <h2>Windows</h2>
+      <div class="setting"><div class="grow"><b>Start with Windows</b><span>Keep saves syncing in the background from the moment you sign in.</span></div><label class="switch"><input type="checkbox" id="sStart"><span></span></label></div>
+      <div class="setting"><div class="grow"><b>Start menu shortcut</b><span>Open GameSync from the Start menu.</span></div><button class="btn" id="btnStartMenu">Add shortcut</button></div>
+    </div>
+    <div class="card"><h2>About</h2><p class="sub" id="about" style="margin:0"></p></div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let S = null, view = "overview", filter = "here", query = "", addDraft = null, settingsLoaded = false;
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-GameSync": "1"}, body: JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function toast(msg, kind = "") {
+  const t = document.createElement("div"); t.className = "toast " + kind; t.textContent = msg;
+  $("#toasts").appendChild(t); setTimeout(() => t.remove(), 4200);
+}
+function ago(ts) {
+  if (!ts) return "never";
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 60) return "just now"; if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago"; return Math.floor(s / 86400) + " days ago";
+}
+function when(ts) { return ts ? new Date(ts * 1000).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}) : ""; }
+const PALETTE = ["#7c6cff", "#4cb8ff", "#35c98a", "#f2a33a", "#ff5d7a", "#c46cff", "#2fc6c6", "#e3c13b"];
+function avatar(name) {
+  let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const words = name.replace(/\(.*?\)/g, "").split(/[\s:,\-]+/).filter(w => /[A-Za-z0-9]/.test(w));
+  const ini = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || "?").slice(0, 2)).toUpperCase();
+  const c = PALETTE[h % PALETTE.length];
+  return `<div class="avatar" style="background:linear-gradient(135deg,${c},${c}99)">${esc(ini)}</div>`;
+}
+const STATUS = {
+  "ready": ["ok", "Synced"], "needs changes": ["warn", "Needs setup"], "not on this device": ["off", "Not on this device"],
+  "skipped on this device": ["off", "Skipped here"], "not connected": ["info", "Found"]
+};
+const ICON = {
+  folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>',
+  sync: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 0 1-15.5 6.2"/><path d="M3 12A9 9 0 0 1 18.5 5.8"/><path d="M18 2v4h-4"/><path d="M6 22v-4h4"/></svg>',
+  plug: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0Z"/><path d="M12 18v4"/></svg>',
+};
+
+/* ---------------- navigation ---------------- */
+function go(v) {
+  if (!document.getElementById("view-" + v)) v = "overview";
+  view = v;
+  if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
+  document.querySelectorAll(".view").forEach(e => e.classList.toggle("on", e.id === "view-" + v));
+  document.querySelectorAll(".nav a").forEach(a => a.classList.toggle("on", a.dataset.view === v));
+  if (v === "activity") loadLog();
+  if (v === "add") { renderAdd(); loadSuggestions(false); }
+  if (v === "settings" && S) renderSettings(true);
+  render();
+}
+document.querySelectorAll(".nav a").forEach(a => a.onclick = () => go(a.dataset.view));
+document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) go(g.dataset.go); });
+
+/* ---------------- state ---------------- */
+async function refresh() {
+  try { S = await api("/api/state"); render(); }
+  catch (e) { $("#txtLocal").textContent = "GameSync is not running"; $("#dotLocal").className = "dot bad"; }
+}
+function entries() { return (S?.summary?.entries || []).filter(e => !e.internal); }
+
+function render() {
+  if (!S) return;
+  const sum = S.summary, job = S.job, es = entries();
+  const pending = (sum?.entries || []).filter(e => e.status === "needs changes");
+  const userPending = pending.filter(e => !e.internal).length;
+  const navC = $("#navCount"); navC.hidden = !userPending; navC.textContent = userPending;
+  // sidebar status
+  const connected = sum?.connected;
+  $("#dotLocal").className = "dot " + (S.error && /No running Syncthing/.test(S.error) ? "bad" : connected || sum ? "ok" : "");
+  $("#txtLocal").textContent = (S.device || "This device") + (S.error && /No running Syncthing/.test(S.error) ? " · Syncthing off" : "");
+  $("#dotServer").className = "dot " + (!S.server_configured ? "warn" : connected ? "ok" : S.error ? "bad" : "");
+  $("#txtServer").textContent = !S.server_configured ? "Server not set up" : connected ? "Sync server connected" : "Server unreachable";
+  $("#txtScan").textContent = job.running ? (job.kind === "apply" ? "Applying changes…" : "Scanning…") : sum ? "Last scan " + ago(sum.time) : "";
+  renderOverview(es, pending, job);
+  if (view === "games") renderGames(es);
+  if (view === "activity") renderActivity();
+  if (view === "settings") renderSettings(false);
+  if (!S.server_configured && !sessionStorage.getItem("setupLater") && !$("#scrim").classList.contains("on")) setupModal();
+}
+
+/* ---------------- overview ---------------- */
+let selected = null;
+function renderOverview(es, pending, job) {
+  const here = es.filter(e => e.state !== "absent" && e.status !== "not on this device");
+  const synced = es.filter(e => e.status === "ready");
+  const recentConf = (S.conflicts || []).filter(c => c.time > Date.now() / 1000 - 7 * 86400);
+  $("#ovSub").textContent = `${S.device || "This device"} · ${here.length} games and systems found here`;
+  // banner
+  let b = "";
+  if (S.error) b = `<div class="banner bad">${ICON.alert}<div class="grow"><b>Can't reach Syncthing.</b> <span class="muted">${esc(S.error)}</span></div><button class="btn small" data-go="settings">Settings</button></div>`;
+  else if (!S.server_configured) b = `<div class="banner warn">${ICON.plug}<div class="grow"><b>Connect your sync server</b> <span class="muted">to start syncing. Until then GameSync only shows what it found.</span></div><button class="btn small primary" onclick="setupModal()">Connect</button></div>`;
+  $("#ovBanner").innerHTML = b;
+  // hero
+  let cls, icon, title, text, btn = "";
+  if (job.running) { cls = "busy"; icon = `<span class="spin">${ICON.sync}</span>`; title = job.kind === "apply" ? "Applying changes…" : "Scanning this device…"; text = esc((job.lines || []).slice(-1)[0]?.replace(/^\[.*?\]\s*/, "") || "Working…"); }
+  else if (!S.summary) { cls = "busy"; icon = ICON.sync; title = "Getting ready"; text = "The first scan starts in a moment."; }
+  else if (pending.length) { const n = pending.filter(e => !e.internal).length || pending.length; cls = "warn"; icon = ICON.alert; title = `${n} ${n === 1 ? "game or system needs" : "games and systems need"} setting up`; text = "Review the changes below, then apply them. Your saves are backed up first."; btn = `<button class="btn primary big" onclick="applySelected()">Apply changes</button>`; }
+  else if (S.summary.connected) { cls = "ok"; icon = ICON.check; title = "Everything is in sync"; text = `${synced.length} games and systems are syncing with your NAS.`; }
+  else { cls = "bad"; icon = ICON.plug; title = "Not syncing yet"; text = "GameSync found your saves but can't reach Syncthing or the sync server."; }
+  $("#hero").innerHTML = `<div class="hero ${cls}"><div class="icon">${icon}</div><div class="grow"><h2>${title}</h2><p class="ell">${text}</p>${job.running ? '<div class="progress"><i></i></div>' : ""}</div>${btn}</div>`;
+  // stats
+  const stat = (n, l, dot, f) => `<div class="stat" onclick="filter='${f}';go('games')"><div class="n">${n}</div><div class="l"><span class="dot ${dot}"></span>${l}</div></div>`;
+  $("#stats").innerHTML = stat(synced.length, "Synced", "ok", "ready") + stat(pending.filter(e => !e.internal).length, "Need setup", "warn", "needs") +
+    stat(here.length, "Found on this device", "", "here") + `<div class="stat" onclick="go('activity')"><div class="n">${recentConf.length}</div><div class="l"><span class="dot"></span>Conflicts this week</div></div>`;
+  // changes
+  const card = $("#changesCard");
+  if (!pending.length && !(S.summary?.global || []).length) {
+    card.innerHTML = `<h2>Pending changes</h2><div class="empty" style="padding:28px">${ICON.check}<div>Nothing to change. New games and emulators are picked up automatically.</div></div>`;
+    return;
+  }
+  if (selected === null) selected = new Set(pending.map(e => e.id));
+  const items = (S.summary.global || []).map(g => `<div class="change"><span class="pill info">Device</span><div class="grow">${esc(g)}</div></div>`).join("") +
+    pending.map(e => `<div class="change"><input type="checkbox" class="check" data-id="${esc(e.id)}" ${selected.has(e.id) ? "checked" : ""}>
+      <div class="grow"><div class="row"><b>${esc(e.internal ? "Shared catalog (custom games sync between devices)" : e.name)}</b>${e.adopt ? '<span class="pill info">Existing NAS folder</span>' : ""}</div>
+      <div class="faint mono ell" title="${esc(e.path)}">${esc(e.path || "")}</div>
+      <ul>${e.actions.map(a => `<li>${esc(a)}</li>`).join("")}</ul></div></div>`).join("");
+  card.innerHTML = `<div class="row" style="margin-bottom:6px"><div class="grow"><h2>Pending changes</h2><p class="sub" style="margin:0">Untick anything you don't want yet. A backup of each save folder is made before anything changes.</p></div>
+    <button class="btn ghost small" onclick="toggleAll()">Select all / none</button><button class="btn primary" onclick="applySelected()" ${S.job.running ? "disabled" : ""}>Apply ${selected.size} selected</button></div>${items}`;
+  card.querySelectorAll(".check").forEach(c => c.onchange = () => { c.checked ? selected.add(c.dataset.id) : selected.delete(c.dataset.id); renderOverview(entries(), (S.summary?.entries || []).filter(e => e.status === "needs changes"), S.job); });
+}
+function toggleAll() {
+  const pending = (S.summary?.entries || []).filter(e => e.status === "needs changes");
+  selected = selected.size === pending.length ? new Set() : new Set(pending.map(e => e.id)); render();
+}
+async function applySelected(ids) {
+  ids = ids || [...(selected || [])];
+  if (!ids.length) return toast("Nothing selected");
+  const r = await api("/api/apply", {ids});
+  if (!r.started) return toast("GameSync is busy, try again in a moment");
+  toast("Applying changes… you can follow along in Activity"); selected = null; refresh();
+}
+$("#btnScan").onclick = async () => { const r = await api("/api/scan", {}); toast(r.started ? "Scanning…" : "Already working"); refresh(); };
+$("#ovAuto").onchange = async e => { await api("/api/settings", {auto_apply: e.target.checked}); toast(e.target.checked ? "Automatic mode on" : "Automatic mode off", "ok"); };
+
+/* ---------------- games ---------------- */
+const FILTERS = [["here", "On this device"], ["needs", "Needs setup"], ["ready", "Synced"], ["all", "Everything"], ["absent", "Not on this device"], ["skipped", "Skipped"]];
+function match(e) {
+  if (query && !(e.name + " " + e.id + " " + (e.path || "")).toLowerCase().includes(query)) return false;
+  return {here: e.status !== "not on this device", needs: e.status === "needs changes", ready: e.status === "ready",
+    all: true, absent: e.status === "not on this device", skipped: e.status === "skipped on this device"}[filter];
+}
+function renderGames(es) {
+  $("#chips").innerHTML = FILTERS.map(([k, l]) => {
+    const n = es.filter(e => { const f = filter; filter = k; const m = match(e); filter = f; return m; }).length;
+    return `<button class="chip ${filter === k ? "on" : ""}" data-f="${k}">${l}<b>${n}</b></button>`;
+  }).join("");
+  document.querySelectorAll(".chip").forEach(c => c.onclick = () => { filter = c.dataset.f; renderGames(entries()); });
+  const list = es.filter(match).sort((a, b) => (a.status === "needs changes" ? 0 : 1) - (b.status === "needs changes" ? 0 : 1) || a.name.localeCompare(b.name));
+  if (!list.length) { $("#grid").innerHTML = `<div class="empty" style="grid-column:1/-1">Nothing here. <a data-go="add" href="#">Add a game</a> if GameSync missed one.</div>`; return; }
+  $("#grid").innerHTML = list.map(e => {
+    const [cls, label] = STATUS[e.status] || ["off", e.status];
+    const absent = e.status === "not on this device", skipped = e.status === "skipped on this device";
+    return `<div class="game ${absent || skipped ? "dim" : ""}">
+      <div class="top">${avatar(e.name)}<div class="grow"><h3>${esc(e.name)}</h3>
+        <div class="meta"><span class="pill ${cls}">${label}</span><span class="tag">${e.kind === "system" ? "System" : "Game"}</span>${e.custom ? '<span class="tag">Added by you</span>' : ""}${e.family ? '<span class="tag">Auto-found</span>' : ""}</div></div></div>
+      ${e.path ? `<div class="path ell" title="${esc(e.path)}">${esc(e.path)}</div>` : `<div class="faint" style="font-size:13px">GameSync will set this up automatically if it's ever installed on this device.</div>`}
+      ${e.status === "needs changes" ? `<div class="faint" style="font-size:12.5px">${esc(e.actions[0] || "")}${e.actions.length > 1 ? ` (+${e.actions.length - 1} more)` : ""}</div>` : ""}
+      <div class="acts">
+        ${e.path ? `<button class="btn small" onclick="openPath('${esc(js(e.path))}')">${ICON.folder}Open</button>` : ""}
+        <button class="btn small" onclick="details('${esc(e.id)}')">${ICON.info}Details</button>
+        <span class="grow"></span>
+        ${e.status === "needs changes" ? `<button class="btn small primary" onclick="applySelected(['${esc(e.id)}'])">Set up</button>` : ""}
+      </div></div>`;
+  }).join("");
+}
+const js = s => String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+$("#q").oninput = e => { query = e.target.value.toLowerCase().trim(); renderGames(entries()); };
+async function openPath(p) { try { await api("/api/open", {path: p}); } catch (e) { toast(e.message, "bad"); } }
+
+function rulesText(rules) {
+  const names = {windows: "Windows", linux: "Linux / Steam Deck", android: "Android"};
+  return Object.entries(rules || {}).map(([os, rs]) => `<dt>${names[os] || os}</dt><dd>${(rs || []).length ? rs.map(r => esc(describeRule(r))).join("<br>") : '<span class="faint">not set</span>'}</dd>`).join("");
+}
+function describeRule(r) {
+  if (r.exe && r.config) return `setting "${r.key}" in ${r.config} next to ${r.exe.join(" / ")}`;
+  if (r.exe) return `${r.save === "." ? "the folder" : r.save} next to ${r.exe.join(" / ")}${r.unverified ? " (only if it exists)" : ""}`;
+  if (r.config) return `setting "${r.key}" in ${r.config}${r.append ? " + " + r.append : ""}`;
+  if (r.glob) return `every ${r.glob}`;
+  return r.path + (r.unverified ? " (only if it exists)" : "");
+}
+function details(id) {
+  const e = (S.summary?.entries || []).find(x => x.id === id); if (!e) return;
+  const [cls, label] = STATUS[e.status] || ["off", e.status];
+  const skipped = e.status === "skipped on this device";
+  modal(`<div class="row">${avatar(e.name)}<div class="grow"><h2>${esc(e.name)}</h2><span class="pill ${cls}">${label}</span></div></div>
+    ${e.actions.length ? `<div class="banner warn" style="margin:16px 0 0">${ICON.alert}<div><b>Will change:</b><ul style="margin:4px 0 0;padding-left:18px">${e.actions.map(a => `<li>${esc(a)}</li>`).join("")}</ul></div></div>` : ""}
+    <dl class="kv">
+      <dt>Saves on this device</dt><dd class="mono">${esc(e.path || "not found here")}</dd>
+      ${e.via ? `<dt>Found by</dt><dd>${esc(e.via)}</dd>` : ""}
+      <dt>Folder on the NAS</dt><dd class="mono">${esc((S.summary?.storage_root ? S.summary.storage_root + "/" : "") + (e.server_dir || ""))}</dd>
+      <dt>Syncthing folder ID</dt><dd class="mono">${esc(e.folder_id)}</dd>
+      ${e.ignore?.length ? `<dt>Ignored files</dt><dd class="mono">${esc(e.ignore.join(", "))}</dd>` : ""}
+      ${e.source ? `<dt>Source</dt><dd>${esc(e.source)}</dd>` : ""}
+      ${rulesText(e.rules)}
+    </dl>
+    ${e.notes?.length ? `<div class="explain">${ICON.info}<div>${e.notes.map(esc).join("<br>")}</div></div>` : ""}
+    <div class="foot" style="justify-content:space-between">
+      <div class="row">${!e.family ? `<button class="btn ghost danger" onclick="removeEntry('${esc(e.id)}')">Remove from GameSync</button>` : ""}</div>
+      <div class="row">
+        ${!e.family ? `<button class="btn" onclick="editEntry('${esc(e.id)}')">${e.custom ? "Edit" : "Customize"}</button>` : ""}
+        ${e.path ? `<button class="btn" onclick="skip('${esc(e.id)}', ${!skipped})">${skipped ? "Sync on this device" : "Skip on this device"}</button>` : ""}
+        <button class="btn primary" onclick="closeModal()">Done</button></div></div>`);
+}
+async function skip(id, on) { await api("/api/skip", {id, skip: on}); closeModal(); toast(on ? "Skipped on this device" : "Will sync on this device", "ok"); setTimeout(refresh, 800); }
+async function removeEntry(id) {
+  if (!confirm("Remove this from GameSync on all your devices? Saves on your devices and on the NAS are kept.")) return;
+  await api("/api/entry/delete", {id}); closeModal(); toast("Removed", "ok"); refresh();
+}
+function editEntry(id) {
+  const e = (S.summary?.entries || []).find(x => x.id === id); if (!e) return;
+  closeModal();
+  addDraft = {id: e.id, name: e.name, kind: e.kind, rules: e.rules || {}, ignore: e.ignore || [], notes: e.notes_text || "", explain: "Editing an existing entry. Changes sync to your other devices.", editing: true};
+  go("add");
+}
+
+/* ---------------- add wizard ---------------- */
+function renderAdd() {
+  const c = $("#addCard");
+  if (!addDraft) {
+    c.innerHTML = `<div class="steps"><span class="on"></span><span></span></div>
+      <h2>Where does the game keep its saves?</h2><p class="sub">Pick the folder with the save files in it. GameSync works out how to find it on your other devices too.</p>
+      <div class="pick">${ICON.folder.replace("<svg", '<svg style="width:38px;height:38px;color:var(--accent2)"')}
+        <div style="margin:10px 0 14px" class="muted">Choose the save folder on this device</div>
+        <button class="btn primary big" id="btnPick">Choose folder…</button>
+        <div class="row" style="max-width:560px;margin:18px auto 0"><input class="t grow" id="pastePath" placeholder="…or paste a folder path"><button class="btn" id="btnUsePath">Use</button></div>
+      </div>`;
+    $("#btnPick").onclick = async () => { const r = await api("/api/pick-folder", {}); if (r.path) startDraft(r.path); };
+    $("#btnUsePath").onclick = () => { const p = $("#pastePath").value.trim().replace(/^"|"$/g, ""); if (p) startDraft(p); };
+    return;
+  }
+  const d = addDraft, win = (d.rules.windows || []), lin = (d.rules.linux || []), andr = (d.rules.android || []);
+  const toLines = rs => rs.map(r => r.path || (r.exe ? `exe:${r.exe.join(",")} -> ${r.save ?? ""}` : JSON.stringify(r))).join("\n");
+  c.innerHTML = `<div class="steps"><span class="on"></span><span class="on"></span></div>
+    <h2>${d.editing ? "Edit" : "Check the details"}</h2><p class="sub">${d.editing ? "" : "GameSync filled this in for you. Change anything that's wrong."}</p>
+    ${d.explain ? `<div class="explain" style="margin:0 0 6px">${ICON.info}<div><b>Where GameSync will look:</b> ${esc(d.explain)}${d.files !== undefined ? `<div class="faint" style="margin-top:4px">${d.files} item(s) in this folder${d.sample?.length ? ": " + esc(d.sample.join(", ")) : ""}</div>` : ""}</div></div>` : ""}
+    <div class="two"><div><label class="f">Name</label><input class="t" id="dName" value="${esc(d.name)}"></div>
+      <div><label class="f">Type</label><select class="t" id="dKind"><option value="game" ${d.kind !== "system" ? "selected" : ""}>Game or PC port</option><option value="system" ${d.kind === "system" ? "selected" : ""}>Emulator or system</option></select></div></div>
+    <details class="adv" ${d.editing ? "open" : ""}><summary>Other devices and advanced options</summary>
+      <label class="f">Windows locations</label><textarea class="t" id="dWin">${esc(toLines(win))}</textarea>
+      <div class="hint">One per line. Use <span class="mono">%APPDATA%</span>, <span class="mono">%LOCALAPPDATA%</span>, <span class="mono">%DOCUMENTS%</span>, <span class="mono">%SAVEDGAMES%</span>, or <span class="mono">exe:game.exe -> saves</span> for "the saves folder next to game.exe, on any drive".</div>
+      <label class="f">Linux / Steam Deck locations</label><textarea class="t" id="dLin" placeholder="~/.local/share/MyGame/saves">${esc(toLines(lin))}</textarea>
+      <div class="hint">Use <span class="mono">~</span>, <span class="mono">%XDG_DATA%</span> (~/.local/share), <span class="mono">%XDG_CONFIG%</span> (~/.config) or <span class="mono">%FLATPAK%</span> (~/.var/app).</div>
+      <label class="f">Android locations</label><textarea class="t" id="dAnd" placeholder="%SDCARD%/MyEmulator/saves">${esc(toLines(andr))}</textarea>
+      <label class="f">Only sync some files</label><textarea class="t" id="dIgn" placeholder="config.ini&#10;logs">${esc((d.ignore || []).join("\n"))}</textarea>
+      <div class="hint">Files to leave out, one per line. To sync a single file and nothing else, write <span class="mono">!/save.dat</span> then <span class="mono">*</span>.</div>
+      <label class="f">Notes</label><input class="t" id="dNotes" value="${esc(d.notes || "")}">
+    </details>
+    <div class="foot" style="margin-top:18px"><button class="btn ghost" id="btnBack">Start over</button><button class="btn primary big" id="btnSaveEntry">${d.editing ? "Save changes" : "Add to GameSync"}</button></div>`;
+  $("#btnBack").onclick = () => { addDraft = null; renderAdd(); };
+  $("#btnSaveEntry").onclick = saveDraft;
+}
+function parseLines(txt) {
+  return txt.split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.match(/^exe:\s*([^>]+?)\s*->\s*(.*)$/i);
+    if (m) return {exe: m[1].split(",").map(s => s.trim().toLowerCase()).filter(Boolean), save: m[2].trim() || "."};
+    if (l.startsWith("{")) { try { return JSON.parse(l); } catch { } }
+    return {path: l.replace(/\\/g, "/")};
+  });
+}
+async function startDraft(path) {
+  try {
+    const r = await api("/api/rule", {path});
+    const rules = {windows: [], linux: [], android: []}; rules[r.os] = [r.rule];
+    addDraft = {name: r.name, kind: "game", rules, explain: r.explain + (r.portable ? "" : " Add the locations for your other devices below."), files: r.files, sample: r.sample, ignore: []};
+    go("add");
+  } catch (e) { toast(e.message, "bad"); }
+}
+async function saveDraft() {
+  const d = addDraft;
+  const entry = {id: d.editing ? d.id : undefined, name: $("#dName").value.trim(), kind: $("#dKind").value,
+    platforms: {windows: parseLines($("#dWin").value), linux: parseLines($("#dLin").value), android: parseLines($("#dAnd").value)},
+    ignore: $("#dIgn").value.split("\n").map(s => s.trim()).filter(Boolean), notes: $("#dNotes").value.trim()};
+  if (!entry.name) return toast("Give it a name", "bad");
+  try {
+    await api("/api/entry", {entry});
+    toast(d.editing ? "Saved" : `Added ${entry.name}. Your other devices will pick it up too.`, "ok");
+    addDraft = null; renderAdd(); await api("/api/scan", {}); filter = "needs"; go("games");
+  } catch (e) { toast(e.message, "bad"); }
+}
+async function loadSuggestions(force) {
+  if (force || !window._suggStarted) { window._suggStarted = true; await api("/api/suggestions", {}); }
+  const box = $("#suggList");
+  const poll = async () => {
+    const r = await api("/api/suggestions");
+    if (r.running || r.items === null) { box.innerHTML = `<div class="muted row"><span class="spin">${ICON.sync}</span> Looking through your drives…</div>`; setTimeout(poll, 1200); return; }
+    if (!r.items.length) { box.innerHTML = `<div class="empty" style="padding:20px">${ICON.check}<div>No unsynced saves found.</div></div>`; return; }
+    box.innerHTML = r.items.map((s, i) => `<div class="sugg">${avatar(s.name)}<div class="grow"><b>${esc(s.name)}</b> <span class="faint">· ${s.newest ? "changed " + ago(s.newest) : ""} · ${esc(s.reason)}</span>
+      <div class="mono faint ell" title="${esc(s.path)}">${esc(s.path)}</div></div>
+      <button class="btn small" onclick="dismiss(${i})">Dismiss</button><button class="btn small primary" onclick="startDraft(window._sugg[${i}].path)">Add</button></div>`).join("");
+    window._sugg = r.items;
+  };
+  poll();
+}
+async function dismiss(i) { await api("/api/dismiss", {path: window._sugg[i].path}); loadSuggestions(false); }
+$("#btnSugg").onclick = () => loadSuggestions(true);
+
+/* ---------------- activity ---------------- */
+function renderActivity() {
+  const job = S.job;
+  $("#jobCard").innerHTML = job.running
+    ? `<div class="row"><span class="spin" style="color:var(--accent2)">${ICON.sync}</span><div class="grow"><h2 style="margin:0">${job.kind === "apply" ? "Applying changes" : "Scanning"}</h2><div class="muted">Started ${ago(job.started)}</div></div></div><div class="progress"><i></i></div><div class="log" style="margin-top:14px;max-height:240px">${(job.lines || []).slice(-40).map(fmtLine).join("\n")}</div>`
+    : `<div class="row"><span style="color:var(--ok)">${ICON.check}</span><div class="grow"><h2 style="margin:0">Idle</h2><div class="muted">Last ${esc(job.kind || "scan")} ${job.finished ? ago(job.finished) : "not run yet"} · next scan ${S.next_scan > Date.now() / 1000 ? "in " + Math.max(1, Math.round((S.next_scan - Date.now() / 1000) / 60)) + " min" : "soon"}</div></div><button class="btn" onclick="$('#btnScan').click()">Scan now</button></div>`;
+  const cs = S.conflicts || [];
+  $("#conflictList").innerHTML = cs.length ? cs.map(c => `<div class="sugg"><div class="grow"><b>${esc(c.name)}</b> <span class="faint">· ${when(c.time)}</span><div class="muted">${esc(c.file)}: kept ${esc(c.kept)}</div>${c.archived ? `<div class="mono faint ell" title="${esc(c.archived)}">Archived: ${esc(c.archived)}</div>` : ""}</div>
+    ${c.archived ? `<button class="btn small" onclick="openPath('${esc(js(c.archived.replace(/[\\/][^\\/]+$/, "")))}')">${ICON.folder}Open</button><button class="btn small" onclick="restore(${c.index})">${c.restored ? "Restore again" : "Use this copy instead"}</button>` : ""}</div>`).join("")
+    : `<div class="faint">No conflicts so far.</div>`;
+}
+function fmtLine(l) { const e = esc(l); return /FAILED|Error|error/.test(l) ? `<span class="err">${e}</span>` : /Joined|Finished|done/.test(l) ? `<span class="ok">${e}</span>` : e; }
+async function loadLog() { const r = await api("/api/log"); const b = $("#logBox"); b.innerHTML = r.lines.length ? r.lines.map(fmtLine).join("\n") : "Nothing logged yet."; b.scrollTop = b.scrollHeight; }
+$("#btnLog").onclick = loadLog;
+async function restore(i) { if (!confirm("Put the archived copy back? The current file is archived first, so nothing is lost.")) return; try { await api("/api/conflicts/restore", {index: i}); toast("Restored", "ok"); refresh(); } catch (e) { toast(e.message, "bad"); } }
+
+/* ---------------- settings ---------------- */
+function renderSettings(full) {
+  if (!S) return;
+  const s = S.settings;
+  $("#ovAuto").checked = !!s.auto_apply;
+  $("#setSub").textContent = `${S.device} · ${S.os}`;
+  $("#sLocal").textContent = S.summary?.local_url ? `Connected to this device's Syncthing at ${S.summary.local_url}` : (S.error || "");
+  $("#about").innerHTML = `GameSync ${esc(S.version)} · data folder <a href="#" onclick="openPath('${esc(js(S.data_dir))}');return false">${esc(S.data_dir)}</a> (backups, conflict archive, log)`;
+  $("#sStart").checked = !!S.autostart;
+  $("#btnStartMenu").textContent = S.startmenu ? "Added ✓" : "Add shortcut";
+  $("#winCard").style.display = S.os === "windows" ? "" : "none";
+  if (!full && settingsLoaded) return;
+  settingsLoaded = true;
+  $("#sUrl").value = s.server.url || ""; $("#sKey").value = ""; $("#sKey").placeholder = s.server.api_key === "set" ? "Saved (leave empty to keep)" : "Paste the server's API key";
+  $("#lUrl").value = (s.local || {}).url || ""; $("#lKey").placeholder = (s.local || {}).api_key === "set" ? "Saved (leave empty to keep)" : "";
+  if (S.os === "android" || (s.local || {}).url) $("#localBox").open = true;
+  $("#sName").value = s.device_name || ""; $("#sAuto").checked = !!s.auto_apply; $("#sConf").checked = s.auto_resolve_conflicts !== false;
+  const mins = Math.round((s.interval_s || 300) / 60); $("#sInt").value = [2, 5, 15, 30, 60].includes(mins) ? mins : 5;
+  renderRoots();
+}
+function renderRoots() {
+  const roots = S.settings.library_roots || [];
+  $("#rootsList").innerHTML = roots.length ? roots.map((r, i) => `<div class="sugg"><span style="color:var(--accent2)">${ICON.folder}</span><div class="grow mono">${esc(r)}</div><button class="btn small ghost" onclick="removeRoot(${i})">Remove</button></div>`).join("") : `<div class="faint">No extra folders.</div>`;
+}
+async function saveSetting(obj, msg) { await api("/api/settings", obj); S.settings = (await api("/api/state")).settings; if (msg) toast(msg, "ok"); }
+$("#sName").onchange = e => saveSetting({device_name: e.target.value.trim()}, "Saved");
+$("#sAuto").onchange = e => saveSetting({auto_apply: e.target.checked}, e.target.checked ? "Automatic mode on" : "Automatic mode off");
+$("#sConf").onchange = e => saveSetting({auto_resolve_conflicts: e.target.checked}, "Saved");
+$("#sInt").onchange = e => saveSetting({interval_min: +e.target.value}, "Saved");
+$("#btnAddRoot").onclick = async () => { const r = await api("/api/pick-folder", {}); if (r.path) { await saveSetting({library_roots: [...(S.settings.library_roots || []), r.path]}, "Folder added"); renderRoots(); } };
+async function removeRoot(i) { const rs = [...S.settings.library_roots]; rs.splice(i, 1); await saveSetting({library_roots: rs}); renderRoots(); }
+$("#btnTest").onclick = async () => {
+  $("#testOut").textContent = "Testing…";
+  const r = await api("/api/test-server", {url: $("#sUrl").value, key: $("#sKey").value});
+  $("#testOut").innerHTML = r.ok ? `<span style="color:var(--ok)">Connected · Syncthing ${esc(r.version)} · ${r.folders} folders</span>` : `<span style="color:var(--bad)">${esc(r.error)}</span>`;
+  if (r.ok) $("#sUrl").value = r.url;
+};
+$("#btnSaveServer").onclick = async () => { await saveSetting({server_url: $("#sUrl").value, server_key: $("#sKey").value}, "Server saved"); await api("/api/scan", {}); refresh(); };
+$("#btnSaveLocal").onclick = async () => { await saveSetting({local_url: $("#lUrl").value, local_key: $("#lKey").value}, "Saved"); await api("/api/scan", {}); refresh(); };
+$("#sStart").onchange = async e => { try { const r = await api("/api/autostart", {enabled: e.target.checked}); toast(r.enabled ? "GameSync will start with Windows" : "Won't start with Windows", "ok"); } catch (x) { toast(x.message, "bad"); e.target.checked = !e.target.checked; } };
+$("#btnStartMenu").onclick = async () => { try { await api("/api/startmenu", {}); toast("Added to the Start menu", "ok"); refresh(); } catch (x) { toast(x.message, "bad"); } };
+
+/* ---------------- modal + setup ---------------- */
+function modal(html) { $("#modal").innerHTML = html; $("#scrim").classList.add("on"); }
+function closeModal() { $("#scrim").classList.remove("on"); }
+$("#scrim").onclick = e => { if (e.target.id === "scrim") closeModal(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+function setupModal() {
+  modal(`<div class="row" style="gap:14px"><div class="logo" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#7c6cff,#4cb8ff);display:grid;place-items:center">${ICON.sync.replace("<svg", '<svg style="width:24px;height:24px;color:#fff"')}</div>
+    <div><h2>Welcome to GameSync</h2><div class="muted">Connect to the sync server that keeps your saves on the NAS.</div></div></div>
+    <label class="f" style="margin-top:20px">Server address</label><input class="t" id="wUrl" placeholder="192.168.1.20 or https://nas.local:8384" value="${esc(S.settings.server.url || "")}">
+    <label class="f">API key</label><input class="t" id="wKey" type="password" placeholder="From the server's Syncthing: Actions → Settings → General">
+    <div id="wOut" class="hint"></div>
+    <div class="foot"><button class="btn ghost" onclick="sessionStorage.setItem('setupLater','1');closeModal()">Later</button>
+      <button class="btn" onclick="wizTest()">Test</button><button class="btn primary" onclick="wizSave()">Connect</button></div>`);
+}
+async function wizTest() {
+  $("#wOut").textContent = "Testing…";
+  const r = await api("/api/test-server", {url: $("#wUrl").value, key: $("#wKey").value});
+  $("#wOut").innerHTML = r.ok ? `<span style="color:var(--ok)">Connected to Syncthing ${esc(r.version)} with ${r.folders} folders.</span>` : `<span style="color:var(--bad)">${esc(r.error)}</span>`;
+  if (r.ok) $("#wUrl").value = r.url; return r.ok;
+}
+async function wizSave() { if (!(await wizTest())) return; await api("/api/settings", {server_url: $("#wUrl").value, server_key: $("#wKey").value}); closeModal(); toast("Connected. Scanning your device…", "ok"); await api("/api/scan", {}); refresh(); }
+
+/* ---------------- start ---------------- */
+go((location.hash || "#overview").slice(1));
+(async function poll() {
+  if (document.visibilityState === "visible") await refresh();
+  setTimeout(poll, S?.job?.running ? 1200 : 4000);
+})();
+</script>
+</body>
+</html>

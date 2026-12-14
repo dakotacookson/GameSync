@@ -1,0 +1,121 @@
+"""Resolve Syncthing conflict copies without ever deleting anything.
+
+When two devices change the same save before syncing, Syncthing keeps both:
+  file.sav  and  file.sync-conflict-20261214-101500-ABCDEFG.sav
+The newer one stays in place (dates in the future count as oldest, since they come
+from a bad clock). The other is moved into GameSync's conflict archive, from
+where it can be restored.
+"""
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import time
+
+from . import paths
+
+PAT = re.compile(r"^(?P<base>.*)\.sync-conflict-\d{8}-\d{6}-[A-Z0-9]{7}(?P<ext>\.[^.]*)?$")
+
+
+def archive_root():
+    d = os.path.join(paths.data_dir(), "conflicts")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def history_file():
+    return os.path.join(archive_root(), "history.json")
+
+
+def load_history():
+    try:
+        with open(history_file(), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return []
+
+
+def _save_history(h):
+    with open(history_file(), "w", encoding="utf-8") as fh:
+        json.dump(h[-300:], fh, indent=1)
+
+
+def original_name(name):
+    m = PAT.match(name)
+    return (m.group("base") + (m.group("ext") or "")) if m else None
+
+
+def find(folder):
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith(".st")]
+        for f in files:
+            if ".sync-conflict-" in f and original_name(f):
+                yield os.path.join(root, f)
+
+
+def _mtime(p, cutoff):
+    try:
+        m = os.stat(p).st_mtime
+    except OSError:
+        return 0.0
+    return 0.0 if m > cutoff else m
+
+
+def resolve(entry_id, entry_name, folder, log=print):
+    """Resolve every conflict copy under folder. Returns the new history records."""
+    if not folder or not os.path.isdir(folder):
+        return []
+    cutoff = time.time() + 86400
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    records = []
+    for c in list(find(folder)):
+        d, name = os.path.split(c)
+        orig = os.path.join(d, original_name(name))
+        rel = os.path.relpath(orig, folder)
+        arch_dir = os.path.join(archive_root(), entry_id, stamp)
+        try:
+            if not os.path.exists(orig):
+                os.replace(c, orig)
+                kept, archived = "the only copy", None
+            elif _mtime(c, cutoff) > _mtime(orig, cutoff):
+                archived = os.path.join(arch_dir, rel)
+                os.makedirs(os.path.dirname(archived), exist_ok=True)
+                shutil.move(orig, archived)
+                os.replace(c, orig)
+                kept = "the other device's newer copy"
+            else:
+                archived = os.path.join(arch_dir, rel + "." + name.split(".sync-conflict-")[1].split(".")[0])
+                os.makedirs(os.path.dirname(archived), exist_ok=True)
+                shutil.move(c, archived)
+                kept = "this device's newer copy"
+        except OSError as ex:
+            log(f"[{entry_id}] Could not resolve conflict on {rel} (is the game running?): {ex}")
+            continue
+        rec = {"time": time.time(), "entry": entry_id, "name": entry_name, "file": rel,
+               "kept": kept, "archived": archived, "folder": folder}
+        records.append(rec)
+        log(f"[{entry_id}] Conflict on {rel}: kept {kept}"
+            + (f"; the other copy is archived at {archived}" if archived else ""))
+    if records:
+        _save_history(load_history() + records)
+    return records
+
+
+def restore(record_index):
+    """Swap an archived copy back in (the current file is archived in its place)."""
+    h = load_history()
+    rec = h[record_index]
+    if not rec.get("archived") or not os.path.exists(rec["archived"]):
+        raise FileNotFoundError("The archived copy is no longer there.")
+    target = os.path.join(rec["folder"], rec["file"])
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    if os.path.exists(target):
+        back = os.path.join(archive_root(), rec["entry"], stamp + "-before-restore", rec["file"])
+        os.makedirs(os.path.dirname(back), exist_ok=True)
+        shutil.move(target, back)
+    shutil.copy2(rec["archived"], target)
+    os.utime(target, None)          # make it the newest copy so it syncs out
+    rec["restored"] = time.time()
+    _save_history(h)
+    return target

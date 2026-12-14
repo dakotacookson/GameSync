@@ -1,0 +1,426 @@
+"""Find where each catalog entry keeps its saves on this device.
+
+Each catalog entry has, per OS, a list of rules. A rule is one of:
+
+  {"path": "%APPDATA%/yuzu/nand/user/save", "installed_if": "%APPDATA%/yuzu"}
+      A fixed location. Counts as installed if installed_if (or the path) exists.
+
+  {"exe": ["citron.exe", "yuzu.exe"], "save": "user/nand/user/save", "installed_if": "user"}
+      A portable install: look for the program in the library folders, then the
+      save folder is relative to the program's folder.
+
+  {"exe": ["retroarch.exe"], "config": "retroarch.cfg", "key": "savefile_directory",
+   "fallback": "saves"}
+  {"config": "%APPDATA%/Azahar/config/qt-config.ini", "key": "sdmc_directory",
+   "append": "Nintendo 3DS"}
+      Read the save folder out of the emulator's own settings file
+      (ini, toml or cfg style "key = value"). Relative values resolve against the
+      program folder; a leading ":" (RetroArch style) means the program folder too.
+
+Every rule may also carry "append" (a subfolder added to the result).
+"""
+import glob
+import os
+import re
+import string
+
+from . import paths
+
+SKIP_DIRS = {"windows", "$recycle.bin", "system volume information", "node_modules", ".git",
+             "__pycache__", "shadercache", "shader_cache", "logs", "cache", "dist"}
+
+
+WIN_SKIP_AT_DRIVE_ROOT = {"windows", "program files", "program files (x86)", "programdata", "users",
+                          "$recycle.bin", "system volume information", "recovery", "perflogs",
+                          "msocache", "windowsapps", "$windows.~bt", "$windows.~ws", "intel", "amd",
+                          "nvidia", "drivers", "$sysreset", "config.msi"}
+
+
+def _fixed_drives():
+    out = []
+    try:
+        import ctypes
+        mask = ctypes.windll.kernel32.GetLogicalDrives()
+        for i, letter in enumerate(string.ascii_uppercase):
+            if mask & (1 << i):
+                root = f"{letter}:\\"
+                # 3 = fixed disk; skip network, optical and removable drives.
+                if ctypes.windll.kernel32.GetDriveTypeW(root) == 3:
+                    out.append(root)
+    except (AttributeError, OSError):
+        out = [f"{d}:\\" for d in string.ascii_uppercase if os.path.exists(f"{d}:\\")]
+    return out
+
+
+def _steam_libraries():
+    """Steam library folders (steamapps/common), on any OS."""
+    vdfs = []
+    if paths.os_name() == "windows":
+        for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+            if base:
+                vdfs.append(os.path.join(base, "Steam", "steamapps", "libraryfolders.vdf"))
+    else:
+        home = os.path.expanduser("~")
+        vdfs += [os.path.join(home, ".steam", "steam", "steamapps", "libraryfolders.vdf"),
+                 os.path.join(home, ".local", "share", "Steam", "steamapps", "libraryfolders.vdf")]
+    libs = []
+    for v in vdfs:
+        try:
+            with open(v, encoding="utf-8", errors="replace") as fh:
+                for m in re.finditer(r'"path"\s+"([^"]+)"', fh.read()):
+                    libs.append(os.path.join(m.group(1).replace("\\\\", "\\"), "steamapps", "common"))
+        except OSError:
+            pass
+    return libs
+
+
+def _registry_install_dirs():
+    """InstallLocation of every installed program (Windows)."""
+    out = []
+    try:
+        import winreg
+    except ImportError:
+        return out
+    hives = [(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+             (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+             (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")]
+    for hive, key in hives:
+        try:
+            with winreg.OpenKey(hive, key) as k:
+                for i in range(winreg.QueryInfoKey(k)[0]):
+                    try:
+                        with winreg.OpenKey(k, winreg.EnumKey(k, i)) as sk:
+                            loc, _ = winreg.QueryValueEx(sk, "InstallLocation")
+                            if loc and os.path.isdir(loc.strip('"')):
+                                out.append(loc.strip('"'))
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return out
+
+
+def default_library_roots():
+    """(folder, depth) pairs searched for portable emulators and ports, on every drive."""
+    roots = []
+    home = os.path.expanduser("~")
+    if paths.os_name() == "windows":
+        for d in _fixed_drives():
+            roots.append((d, 4))                       # the whole drive, system folders skipped
+        for pf in {os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")}:
+            if pf:
+                roots.append((pf, 2))
+        roots += [(os.path.join(home, n), 4) for n in ("Desktop", "Downloads", "Documents", "Games")]
+        roots.append((os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs"), 3))
+        roots += [(p, 1) for p in _registry_install_dirs()]
+    elif paths.os_name() == "android":
+        # Internal storage and every SD card / USB drive mounted under /storage.
+        try:
+            roots += [(os.path.join("/storage", d), 4) for d in os.listdir("/storage")
+                      if d not in ("self", "emulated")]
+        except OSError:
+            pass
+        roots.append(("/storage/emulated/0", 4))
+        return [(r, depth) for r, depth in roots if os.path.isdir(r)]
+    else:
+        roots += [(os.path.join(home, n), 4) for n in ("Games", "Emulation", "Applications", "Desktop",
+                                                         "Downloads", "opt", "bin")]
+        roots += [("/opt", 3), ("/usr/games", 1)]
+        for media in ("/run/media", "/media", "/mnt"):  # extra drives and SD cards
+            roots.append((media, 5))
+    roots += [(p, 3) for p in _steam_libraries()]
+    return [(r, depth) for r, depth in roots if r and os.path.isdir(r)]
+
+
+class ExeIndex:
+    """Program name -> folders containing it, searched across the library roots.
+
+    Only names in `wanted` are recorded. Folders containing a file with one of the
+    `marker_exts` (such as .o2r for libultraship ports) are recorded too.
+    """
+
+    def __init__(self, roots, wanted=None, marker_exts=(".o2r",)):
+        self.wanted = {w.lower() for w in wanted} if wanted else None
+        self.marker_exts = tuple(marker_exts)
+        self.by_name, self.markers, self._seen = {}, {}, set()
+        for r, depth in roots:
+            self._walk(r, 0, depth, top=r)
+
+    def _walk(self, d, depth, max_depth, top):
+        key = os.path.normcase(os.path.abspath(d))
+        if key in self._seen:
+            return
+        self._seen.add(key)
+        try:
+            entries = list(os.scandir(d))
+        except OSError:
+            return
+        at_drive_root = depth == 0 and len(top) <= 3
+        for e in entries:
+            try:
+                if e.is_file(follow_symlinks=False):
+                    n = e.name.lower()
+                    if self.wanted is None or n in self.wanted:
+                        self.by_name.setdefault(n, []).append(d)
+                    if n.endswith(self.marker_exts):
+                        self.markers.setdefault(os.path.splitext(n)[1], set()).add(d)
+                elif e.is_dir(follow_symlinks=False) and depth < max_depth:
+                    low = e.name.lower()
+                    if low in SKIP_DIRS or low.startswith("."):
+                        continue
+                    if at_drive_root and low in WIN_SKIP_AT_DRIVE_ROOT:
+                        continue
+                    self._walk(e.path, depth + 1, max_depth, top)
+            except OSError:
+                continue
+
+    def find(self, names):
+        out = []
+        for n in names:
+            for d in self.by_name.get(n.lower(), []):
+                if d not in out:
+                    out.append(d)
+        return out
+
+
+def wanted_names(entries, families=()):
+    names = set()
+    for e in list(entries) + list(families):
+        for rules in (e.get("platforms") or {}).values():
+            for r in rules or []:
+                names.update(x.lower() for x in r.get("exe", []))
+    return names
+
+
+def _marker_matches(rule, exe_index):
+    """Folders holding a marker file type (e.g. .o2r = a libultraship port), named after
+    the program found beside it."""
+    out = []
+    for d in sorted(exe_index.markers.get(rule["marker"], ())):
+        try:
+            exes = [f for f in os.listdir(d) if f.lower().endswith((".exe", ".appimage"))
+                    and "unins" not in f.lower()]
+        except OSError:
+            continue
+        if not exes:
+            continue
+        name = os.path.splitext(sorted(exes, key=len)[0])[0]
+        for sub in rule.get("saves", []):
+            if os.path.isdir(os.path.join(d, sub)):
+                out.append((d, name, sub))
+                break
+    return out
+
+
+def expand_families(families, entries, exe_index=None, osn=None, claimed_paths=()):
+    """Turn family rules (e.g. every '*Recompiled' folder) into entries for this device.
+
+    IDs come from the matched folder name, so the same game gets the same ID on
+    every device and OS. Explicit catalog entries win over generated ones, both by
+    ID and by save folder.
+    """
+    osn = osn or paths.os_name()
+    taken = {e["id"] for e in entries}
+    claimed = {os.path.normcase(p) for p in claimed_paths if p}
+    out = []
+    for fam in families:
+        for rule in (fam.get("platforms") or {}).get(osn) or []:
+            if "marker" in rule:
+                if exe_index is None:
+                    continue
+                for d, name, sub in _marker_matches(rule, exe_index):
+                    save = os.path.normpath(os.path.join(d, sub))
+                    if os.path.normcase(save) in claimed or os.path.normcase(d) in claimed:
+                        continue
+                    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+                    eid = fam.get("id_template", "{slug}").format(slug=slug)
+                    if eid in taken:
+                        continue
+                    taken.add(eid)
+                    out.append({
+                        "id": eid, "folder_id": "gs-" + eid, "server_dir": eid,
+                        "name": fam.get("name_template", "{name}").format(name=name),
+                        "kind": fam.get("kind", "game"), "family": fam["family"],
+                        "confidence": fam.get("confidence", "unverified"),
+                        "ignore": fam.get("ignore", []),
+                        "platforms": {osn: [{"path": save, "installed_if": d}]},
+                    })
+                continue
+            pattern = paths.expand(rule["glob"])
+            if not pattern:
+                continue
+            for m in sorted(glob.glob(pattern)):
+                if not os.path.isdir(m):
+                    continue
+                name = os.path.basename(m.rstrip("\\/"))
+                if rule.get("require") and not os.path.exists(os.path.join(m, rule["require"])):
+                    continue
+                slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+                eid = fam.get("id_template", "{slug}").format(slug=slug)
+                if eid in taken:
+                    continue
+                taken.add(eid)
+                out.append({
+                    "id": eid, "folder_id": "gs-" + eid, "server_dir": eid,
+                    "name": fam.get("name_template", "{name}").format(
+                        name=(fam.get("names") or {}).get(name.lower(), name)),
+                    "kind": fam.get("kind", "game"), "family": fam["family"],
+                    "confidence": fam.get("confidence", "verified"),
+                    "ignore": fam.get("ignore", []),
+                    "platforms": {osn: [{"path": os.path.join(m, rule.get("save", "")),
+                                         "installed_if": m,
+                                         "unverified": bool(rule.get("unverified"))}]},
+                })
+    return out
+
+
+_KEY_CACHE = {}
+
+
+def read_config_value(file, key):
+    """Return the value of `key = value` / `key=value` in an ini/toml/cfg file."""
+    if not file or not os.path.isfile(file):
+        return None
+    pat = _KEY_CACHE.get(key)
+    if pat is None:
+        pat = _KEY_CACHE[key] = re.compile(r'^\s*' + re.escape(key) + r'\s*=\s*"?(.*?)"?\s*$')
+    try:
+        with open(file, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                m = pat.match(line)
+                if m:
+                    return m.group(1).strip()
+    except OSError:
+        return None
+    return None
+
+
+def _resolve_value(value, base_dir):
+    if value is None or value == "" or value.lower() == "default":
+        return None
+    if value.startswith(":"):                      # RetroArch: ":\saves" = program folder
+        value = value[1:].lstrip("\\/")
+        return os.path.normpath(os.path.join(base_dir, value)) if base_dir else None
+    value = paths.expand(value)
+    if value is None:
+        return None
+    if not os.path.isabs(value):
+        if not base_dir:
+            return None
+        value = os.path.join(base_dir, value)
+    return os.path.normpath(value)
+
+
+def _join(p, sub):
+    return os.path.normpath(os.path.join(p, sub)) if (p and sub) else p
+
+
+def _expand_globs(cands):
+    """A '*' in a save path means 'pick among matching folders' (e.g. a Switch profile ID,
+    which is random per install and must stay outside the synced folder)."""
+    out = []
+    for c in cands:
+        if "*" not in c["path"]:
+            out.append(c)
+            continue
+        for m in glob.glob(c["path"]):
+            if os.path.isdir(m):
+                out.append(dict(c, path=os.path.normpath(m)))
+    return out
+
+
+def eval_rule(rule, exe_index):
+    out = _expand_globs(_eval_rule(rule, exe_index))
+    for c in out:
+        c["unverified"] = bool(rule.get("unverified"))
+    return out
+
+
+def _eval_rule(rule, exe_index):
+    """Return candidate dicts: {path, installed, via}."""
+    out = []
+    append = rule.get("append")
+
+    if "exe" in rule:
+        for d in exe_index.find(rule["exe"]):
+            marker = rule.get("installed_if")
+            if marker and not os.path.exists(os.path.join(d, marker)):
+                continue
+            save = None
+            via = f"program in {d}"
+            if "config" in rule:
+                cfg = os.path.join(d, rule["config"])
+                save = _resolve_value(read_config_value(cfg, rule["key"]), d)
+                if save:
+                    via += f", setting {rule['key']} in {rule['config']}"
+            if not save and rule.get("save") is not None:
+                save = os.path.normpath(os.path.join(d, rule["save"]))
+            if not save and rule.get("fallback"):
+                save = os.path.normpath(os.path.join(d, rule["fallback"]))
+                via += " (default folder)"
+            if save:
+                out.append({"path": _join(save, append), "installed": True, "via": via})
+        return out
+
+    if "config" in rule:
+        cfg = paths.expand(rule["config"])
+        value = read_config_value(cfg, rule["key"])
+        base = os.path.dirname(cfg) if cfg else None
+        save = _resolve_value(value, paths.expand(rule["relative_to"]) if rule.get("relative_to") else base)
+        if save:
+            out.append({"path": _join(save, append), "installed": True,
+                        "via": f"setting {rule['key']} in {cfg}"})
+        return out
+
+    if "path" in rule:
+        p = paths.expand(rule["path"])
+        if not p:
+            return out
+        inst = paths.expand(rule.get("installed_if")) if rule.get("installed_if") else p
+        installed = bool(inst and os.path.exists(inst))
+        if installed or os.path.isdir(p):
+            out.append({"path": _join(p, append), "installed": True, "via": "standard location"})
+    return out
+
+
+def detect_entry(entry, exe_index, osn=None):
+    """Detect one catalog entry on this device.
+
+    Returns {"state": "found"|"installed"|"absent", "path", "via", "alternates", "future"}.
+      found     - a save folder exists (with files or not)
+      installed - the emulator/game is here but has no save folder yet (we can create it)
+      absent    - nothing on this device; do not create anything
+    """
+    osn = osn or paths.os_name()
+    rules = (entry.get("platforms") or {}).get(osn) or []
+    cands, seen = [], set()
+    for rule in rules:
+        for c in eval_rule(rule, exe_index):
+            key = os.path.normcase(c["path"])
+            if key in seen:
+                continue
+            seen.add(key)
+            c["exists"] = os.path.isdir(c["path"])
+            c["newest"], c["future"] = paths.newest_mtime(c["path"]) if c["exists"] else (0.0, [])
+            cands.append(c)
+
+    # Unverified rules (and entries) never create folders: only an existing save folder counts.
+    all_unverified = entry.get("confidence") == "unverified"
+    cands = [c for c in cands if c["exists"] or not (c["unverified"] or all_unverified)]
+    existing = [c for c in cands if c["exists"]]
+    if not cands:
+        return {"state": "absent", "path": None, "via": None, "alternates": [], "future": []}
+
+    pool = existing or cands
+    # Prefer the folder with the most recent real save activity.
+    best = max(pool, key=lambda c: c["newest"])
+    others = [{"path": c["path"], "via": c["via"], "exists": c["exists"], "newest": c["newest"]}
+              for c in cands if c is not best]
+    return {
+        "state": "found" if best["exists"] else "installed",
+        "path": best["path"],
+        "via": best["via"],
+        "newest": best["newest"],
+        "alternates": others,
+        "future": best["future"][:5],
+    }

@@ -1,0 +1,153 @@
+"""Platform detection and path-token expansion.
+
+Catalog entries use tokens so one entry can describe every OS:
+  %APPDATA% %LOCALAPPDATA% %USERPROFILE% %DOCUMENTS% %SAVEDGAMES%   (Windows)
+  ~ %XDG_DATA% %XDG_CONFIG% %FLATPAK%                                 (Linux)
+  %SDCARD%                                                            (Android)
+"""
+import os
+import sys
+import time
+
+APP_NAME = "GameSync"
+
+
+def os_name():
+    if sys.platform.startswith("win"):
+        return "windows"
+    if sys.platform == "android" or "ANDROID_ROOT" in os.environ or "ANDROID_DATA" in os.environ:
+        return "android"
+    if sys.platform == "darwin":
+        return "macos"
+    return "linux"
+
+
+def _win_shell_folder(value_name):
+    """Real location of a Windows known folder (handles OneDrive redirection)."""
+    try:
+        import winreg
+        key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            v, _ = winreg.QueryValueEx(k, value_name)
+            return os.path.expandvars(v)
+    except OSError:
+        return None
+
+
+def _tokens():
+    home = os.path.expanduser("~")
+    t = {}
+    if os_name() == "windows":
+        t["%DOCUMENTS%"] = _win_shell_folder("Personal") or os.path.join(home, "Documents")
+        t["%SAVEDGAMES%"] = (_win_shell_folder("{4C5C32FF-BB9D-43b0-B5B4-2D72E54EAAA4}")
+                             or os.path.join(home, "Saved Games"))
+    else:
+        t["%DOCUMENTS%"] = os.path.join(home, "Documents")
+        t["%XDG_DATA%"] = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
+        t["%XDG_CONFIG%"] = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+        t["%FLATPAK%"] = os.path.join(home, ".var", "app")
+        t["%SDCARD%"] = os.environ.get("EXTERNAL_STORAGE", "/storage/emulated/0")
+    return t
+
+
+def expand(p):
+    """Expand tokens, env vars and ~; return a normalised absolute path (or None)."""
+    if not p:
+        return None
+    for k, v in _tokens().items():
+        p = p.replace(k, v)
+    p = os.path.expanduser(os.path.expandvars(p))
+    if "%" in p or "$" in p:          # an unresolved variable: not valid on this OS
+        return None
+    return os.path.normpath(p)
+
+
+def same_path(a, b):
+    if not a or not b:
+        return False
+    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
+def data_dir():
+    """Where the agent keeps settings, backups, conflict copies and the catalog."""
+    if os.environ.get("GAMESYNC_DATA"):            # set by the Android app
+        d = os.environ["GAMESYNC_DATA"]
+        os.makedirs(d, exist_ok=True)
+        return d
+    if os_name() == "windows":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    d = os.path.join(base, APP_NAME)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+# --- time ------------------------------------------------------------------
+# Every comparison uses POSIX timestamps (seconds since 1970-01-01 UTC). They are the
+# same instant on every device whatever its time zone, so "newest wins" is never
+# confused by time zones. Only wrong clocks and FAT/exFAT drives need extra care.
+
+def utc_now():
+    return time.time()
+
+
+def utc_iso(ts):
+    import datetime as _dt
+    return _dt.datetime.fromtimestamp(ts, _dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def filesystem_of(path):
+    """File system type of the drive holding path ('NTFS', 'exFAT', 'FAT32', 'ext4', ...)."""
+    if os_name() == "windows":
+        try:
+            import ctypes
+            root = os.path.splitdrive(os.path.abspath(path))[0] + "\\"
+            name = ctypes.create_unicode_buffer(64)
+            if ctypes.windll.kernel32.GetVolumeInformationW(root, None, 0, None, None, None, name, 64):
+                return name.value
+        except (AttributeError, OSError):
+            return None
+        return None
+    try:
+        best, fstype = "", None
+        with open("/proc/mounts") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) > 2 and os.path.abspath(path).startswith(parts[1]) and len(parts[1]) > len(best):
+                    best, fstype = parts[1], parts[2]
+        return fstype
+    except OSError:
+        return None
+
+
+def is_local_time_fs(path):
+    """FAT and exFAT store local time without a time zone, so timestamps can shift."""
+    fs = (filesystem_of(path) or "").lower()
+    return fs in ("fat", "fat32", "vfat", "exfat", "msdos", "fat16")
+
+
+def newest_mtime(folder, limit=20000):
+    """Newest file mtime under folder, ignoring timestamps in the future (bad clocks).
+
+    Returns (newest, future_files) where future_files lists paths dated > 1 day ahead.
+    """
+    cutoff = time.time() + 86400
+    newest, future, seen = 0.0, [], 0
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith(".st")]
+        for f in files:
+            if ".sync-conflict-" in f or f.startswith(".syncthing."):
+                continue
+            seen += 1
+            if seen > limit:
+                return newest, future
+            try:
+                m = os.stat(os.path.join(root, f)).st_mtime
+            except OSError:
+                continue
+            if m > cutoff:
+                future.append(os.path.join(root, f))
+            elif m > newest:
+                newest = m
+    return newest, future
