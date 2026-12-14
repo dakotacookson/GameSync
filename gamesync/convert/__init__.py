@@ -19,6 +19,8 @@ from . import n64, ps2, zelda
 
 # Games with a slot converter: N64 game code (first three letters) or title -> (codec, save chip).
 GAME_CODECS = {"CZL": ("oot", "sram"), "NZS": ("mm", "flash")}
+SLOTS = {"oot": 3, "mm": 2}             # save files each game has
+
 GAME_TITLES = {"thelegendofzeldaocarinaoftime": ("oot", "sram"), "legendofzeldaocarinaoftime": ("oot", "sram"),
                "thelegendofzeldamajorasmask": ("mm", "flash"), "legendofzeldamajorasmask": ("mm", "flash")}
 
@@ -109,9 +111,16 @@ def is_blank(fmt, data):
     return not raw or len(set(raw)) <= 1
 
 
-def convert(src_fmt, src, dst_fmt, dst_existing=None):
-    """`src` (in src_fmt) as a dst_fmt file. Raises CannotConvert unless every check passes."""
+BLANKS = {"soh:json": zelda.soh_blank, "2ship:json": zelda.ship_blank}
+
+
+def convert(src_fmt, src, dst_fmt, dst_existing=None, template=None):
+    """`src` (in src_fmt) as a dst_fmt file. Raises CannotConvert unless every check passes.
+    `template`: when the destination has no file yet, another file of the same app to copy the
+    layout from (it is emptied first; nothing of its save is kept)."""
     try:
+        if dst_existing is None and template is not None and dst_fmt in BLANKS:
+            dst_existing = BLANKS[dst_fmt](template)
         check(src_fmt, src)
         raw = to_raw(src_fmt, src)
         if not equal(src_fmt, from_raw(src_fmt, raw, src), src):

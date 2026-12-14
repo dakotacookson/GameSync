@@ -75,6 +75,54 @@ class Ocarina(unittest.TestCase):
             z.soh_raw(json.dumps(doc).encode())
 
 
+def mm_flash_with_slot2(rupees):
+    vals = S.unpack(z.MM_SAVE, bytes(z.MM_SAVE_SIZE))
+    vals["saveInfo"]["playerData"]["rupees"] = rupees
+    raw = S.pack(z.MM_SAVE, vals) + bytes(z.MM_OWL_SIZE)
+    return z.mm_chip_with(bytes([255]) * 0x20000, 2, raw)
+
+
+def ship_file(rupees):
+    vals = S.unpack(z.MM_SAVE, bytes(z.MM_SAVE_SIZE))
+    vals["saveInfo"]["playerData"]["rupees"] = rupees
+    vals["shipSaveInfo"] = {"dpadEquips": {"dpadItems": [[7, 7, 7, 7]] * 4, "dpadSlots": [[3, 3, 3, 3]] * 4},
+                            "pauseSaveEntrance": 1234}
+    vals["isOwlSave"] = 0
+    owl = S.unpack(z.MM_OWL, bytes(z.MM_OWL_SIZE))
+    return json.dumps({"newCycleSave": {"save": vals}, "owlSave": owl, "type": "2S2H_SAVE",
+                       "version": 5}, indent=4).encode()
+
+
+class NewSlotFiles(unittest.TestCase):
+    """A port gets a file for a slot it never used, made from its own file for another slot."""
+
+    def test_soh_file2_from_retroarch_slot2(self):
+        chip = z.oot_chip_with(oot_chip(3, 99), 2, S.pack(z.OOT_SAVE, dict(
+            S.unpack(z.OOT_SAVE, bytes(z.OOT_SLOT_SIZE)), deaths=8, rupees=250, healthCapacity=64,
+            health=64, playerName=[10, 11, 12, 13, 62, 62, 62, 62])), "us")
+        srm = n64._srm("sram")["from_raw"](chip)
+        file1 = soh_file(1, 500)
+        out = convert.convert("retroarch-n64:sram|oot.us:2", srm, "soh:json", None, file1)
+        doc = json.loads(out)
+        base = doc["sections"]["base"]["data"]
+        self.assertEqual((base["deaths"], base["rupees"]), (8, 250))
+        self.assertEqual(doc["sections"]["sohStats"]["data"]["playTimer"], 0)   # not file 1's
+        self.assertFalse(base["isMasterQuest"])
+        self.assertEqual(base["dogParams"], 0)
+
+    def test_2ship_file2_from_retroarch_slot2(self):
+        srm = n64._srm("flash")["from_raw"](mm_flash_with_slot2(321))
+        out = convert.convert("retroarch-n64:flash|mm:2", srm, "2ship:json", None, ship_file(5))
+        save = json.loads(out)["newCycleSave"]["save"]
+        self.assertEqual(save["saveInfo"]["playerData"]["rupees"], 321)
+        self.assertEqual(save["shipSaveInfo"]["pauseSaveEntrance"], -1)        # 2 Ship's "none"
+        self.assertEqual(save["shipSaveInfo"]["dpadEquips"]["dpadItems"][0], [255, 255, 255, 255])
+
+    def test_an_empty_slot_makes_no_file(self):
+        srm = n64._srm("flash")["from_raw"](mm_flash_with_slot2(321))
+        self.assertTrue(convert.is_blank("retroarch-n64:flash|mm:1", srm))
+
+
 class Jak(unittest.TestCase):
     def bank(self, game="jak3", count=5):
         data = os.urandom(ps2.BANK_SIZE[game] // 4 * 4)

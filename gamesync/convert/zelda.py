@@ -354,3 +354,56 @@ def json_equal(a, b):
         return json.loads(a) == json.loads(b)
     except ValueError:
         return a == b
+
+
+# --------------------------------------------------------------------------- new slot files
+# A port's file for a slot it has never used is made from one of its own files for another slot,
+# so the layout and versions are ones that port wrote itself. Everything that belongs to that
+# other file is emptied first: the save itself, and the port's own extras (stats, trackers,
+# randomizer data, d-pad items). Then the save is written in like any update.
+
+def _blank_like(v, key=""):
+    if isinstance(v, dict):
+        return {k: _blank_like(x, k) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_blank_like(x, key) for x in v]
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, (int, float)):
+        return 0
+    if isinstance(v, str):
+        return v if key.startswith("buildVersion") else ""
+    return v
+
+
+def soh_blank(template):
+    doc = json.loads(template)
+    if (doc.get("sections") or {}).get("base") is None:
+        raise ValueError("that Ship of Harkinian file has no save section to copy the layout from")
+    for name, sec in doc["sections"].items():
+        if isinstance(sec, dict) and "data" in sec:
+            lang = sec["data"].get("filenameLanguage") if name == "base" else None
+            sec["data"] = _blank_like(sec["data"])
+            if lang is not None:
+                sec["data"]["filenameLanguage"] = lang       # the player's language setting
+    return _dump_like(doc, template)
+
+
+def ship_blank(template):
+    doc = json.loads(template)
+    if doc.get("version") != 5 or "newCycleSave" not in doc:
+        raise ValueError("that 2 Ship 2 Harkinian file is not a version it can be made from")
+    save = doc["newCycleSave"]["save"]
+    info = save.get("shipSaveInfo")
+    doc["newCycleSave"]["save"] = _blank_like(save)
+    if isinstance(info, dict):                               # 2 Ship's own "nothing" values
+        blank = json.loads(json.dumps(info))
+        for k in ("dpadEquips",):
+            if k in blank:
+                blank[k] = {kk: [[255] * len(row) for row in vv] for kk, vv in blank[k].items()}
+        if "pauseSaveEntrance" in blank:
+            blank["pauseSaveEntrance"] = -1
+        doc["newCycleSave"]["save"]["shipSaveInfo"] = blank
+    if isinstance(doc.get("owlSave"), dict):
+        doc["owlSave"] = _blank_like(doc["owlSave"])
+    return _dump_like(doc, template)

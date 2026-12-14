@@ -343,7 +343,10 @@ def run(entry_paths, log):
                         out = _get(src, src_m)
                         convert.check(fmt_dst, out)
                     else:
-                        out = convert.convert(fmt_src, _get(src, src_m), fmt_dst, existing)
+                        tpl = None
+                        if existing is None and m.get("template"):
+                            tpl = _read(os.path.join(os.path.dirname(p), m["template"]))
+                        out = convert.convert(fmt_src, _get(src, src_m), fmt_dst, existing, tpl)
                     if os.path.exists(p):
                         arch = _archive(p, lk, m)    # always kept, even with a bad date
                     _put(p, m, out, newest_t)
@@ -608,6 +611,18 @@ def from_library(games, device, entries, entry_paths, log):
             if slots and codec:
                 # One link per save slot: a port's fileN <-> slot N inside every N64 save.
                 tag = codec[0] + ("." + region if codec[0] == "oot" else "")
+                # A port gets every slot the game has, even ones it has no file for yet: its file
+                # is made (from its own file for another slot) when the N64 save has progress there.
+                have = {}
+                for n, ports in slots.items():
+                    for x in ports:
+                        have.setdefault(x["entry"], {})[n] = x
+                for eid, by_n in have.items():
+                    first = by_n[min(by_n)]
+                    for n in range(1, convert.SLOTS.get(codec[0], 0) + 1):
+                        if n not in by_n:
+                            rel = JSON_SLOT.sub(lambda mt: f"file{n}.{mt.group(2)}", first["rel"])
+                            slots.setdefault(n, []).append(dict(first, rel=rel, template=first["rel"]))
                 for n, ports in sorted(slots.items()):
                     mem = ports + [dict(w, format=f"{w['format']}|{tag}:{n}") for w in whole if w.get("format")]
                     if len({x["entry"] for x in mem}) >= 2:
