@@ -31,7 +31,7 @@ import unittest
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from gamesync import convert, paths  # noqa: E402
+from gamesync import convert, links, paths  # noqa: E402
 
 CONFIG = os.path.join(paths.data_dir(), "e2e.json")
 ENABLED = os.environ.get("GAMESYNC_E2E") == "1" and os.path.exists(CONFIG)
@@ -55,20 +55,25 @@ class Device:
         return {e["id"]: e for e in (self.state().get("summary") or {}).get("entries", [])
                 if e.get("state") != "absent" and e.get("path")}
 
+    @staticmethod
+    def q(path):
+        """Quote a path for the Android shell (names like Majora's Mask hold apostrophes)."""
+        return "'" + path.replace("'", "'\\''") + "'"
+
     def _sh(self, cmd):
         r = subprocess.run(self.adb + ["shell", cmd], capture_output=True, text=True, timeout=60)
         return r.stdout
 
     def write(self, path, text):
         if self.adb:
-            self._sh(f"printf '%s' '{text}' > '{path}'")
+            self._sh(f"printf '%s' '{text}' > {self.q(path)}")
         else:
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(text)
 
     def read(self, path):
         if self.adb:
-            out = self._sh(f"[ -f '{path}' ] && cat '{path}' || echo __MISSING__")
+            out = self._sh(f"[ -f {self.q(path)} ] && cat {self.q(path)} || echo __MISSING__")
             return None if out.strip() == "__MISSING__" else out
         try:
             with open(path, encoding="utf-8") as fh:
@@ -78,13 +83,13 @@ class Device:
 
     def remove(self, path):
         if self.adb:
-            self._sh(f"rm -f '{path}'")
+            self._sh(f"rm -f {self.q(path)}")
         elif os.path.exists(path):
             os.remove(path)
 
     def sha(self, path):
         if self.adb:
-            out = self._sh(f"sha256sum '{path}' 2>/dev/null").split()
+            out = self._sh(f"sha256sum {self.q(path)} 2>/dev/null").split()
             return out[0] if out else None
         try:
             with open(path, "rb") as fh:
@@ -138,7 +143,7 @@ class RealSetup(unittest.TestCase):
                 if e.get("internal"):
                     continue
                 if d.adb:
-                    d._sh(f"find '{e['path']}' -maxdepth 3 -name 'gamesync-e2e-probe-*' -delete 2>/dev/null")
+                    d._sh(f"find {d.q(e['path'])} -maxdepth 3 -name 'gamesync-e2e-probe-*' -delete 2>/dev/null")
                 else:
                     for root, _dirs, files in os.walk(e["path"]):
                         for f in files:
@@ -219,7 +224,7 @@ class RealSetup(unittest.TestCase):
         for root, dirs, files in os.walk(base):
             dirs[:] = [x for x in dirs if not x.startswith(".st")]
             for f in files:
-                if ".sync-conflict-" not in f and not f.startswith((".syncthing.", "gamesync-e2e-")):
+                if ".sync-conflict-" not in f and not f.startswith((".", "~syncthing~", "gamesync-e2e-")):
                     names.append(os.path.relpath(os.path.join(root, f), base).replace("\\", "/"))
         self.assertTrue(names, f"{fid} has no saves to compare")
         want = {rel: self.devices[here].sha(os.path.join(base, *rel.split("/"))) for rel in names[:40]}
@@ -243,20 +248,26 @@ class RealSetup(unittest.TestCase):
         converters, so a SoH file and a RetroArch .srm count as the same when their slot is)."""
         try:
             with open(os.path.join(paths.data_dir(), "links_auto.json"), encoding="utf-8") as fh:
-                links = json.load(fh)["links"]
+                auto_links = json.load(fh)["links"]
         except (OSError, ValueError, KeyError):
             self.skipTest("no automatic links on this computer")
         here = next(d for d in self.devices if not d.adb)
         ents = here.entries()
         disagree = []
-        for lk in links:
+        for lk in auto_links:
             files = []
             for m in lk["members"]:
                 e = ents.get(m["entry"])
                 p = e and os.path.join(e["path"], *m["rel"].split("/"))
-                if p and os.path.isfile(p):
-                    with open(p, "rb") as fh:
-                        files.append((m.get("format"), fh.read()))
+                if p and os.path.isdir(p):                     # a whole save folder (Switch)
+                    tree = {}
+                    for root, _d, fs in os.walk(p):
+                        for f in fs:
+                            with open(os.path.join(root, f), "rb") as fh:
+                                tree[os.path.relpath(os.path.join(root, f), p)] = hashlib.sha256(fh.read()).hexdigest()
+                    files.append((None, json.dumps(tree, sort_keys=True).encode()))
+                elif p and links._exists(p, m):
+                    files.append((m.get("format"), links._get(p, m)))   # a card member: its file
             if len(files) < 2:
                 continue                          # an app has not made this save yet
             a_fmt, a = files[0]
