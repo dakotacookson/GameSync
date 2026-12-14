@@ -35,15 +35,15 @@ def signature(path):
 
 
 def take_control(local, fid):
-    """Pause the folder and switch off Syncthing's own scanning. Returns False for a folder
-    GameSync must not drive yet (still joining: receive-only)."""
+    """Pause the folder and switch off Syncthing's own scanning. Returns the folder, or None for
+    one GameSync must not drive yet (still joining: receive-only)."""
     f = local.folder(fid)
     if not f or f.get("type") != "sendreceive":
-        return False
+        return None
     if f.get("fsWatcherEnabled") or not f.get("paused") or f.get("rescanIntervalS") != 0:
         f.update({"fsWatcherEnabled": False, "paused": True, "rescanIntervalS": 0})
         local.put_folder(f)
-    return True
+    return f
 
 
 def release(local, fid):

@@ -44,6 +44,7 @@ class State:
         self.entry_paths = {}            # entry id -> save folder on this device
         self.folder_entries = {}         # Syncthing folder id -> entry id
         self.window_open = False         # a sync window is open (no setup job may start)
+        self.drive = {"folders": {}, "last_window": 0}   # shown in /api/state
         self.entries = {}                # entry id -> catalog entry
         self.next_links = 0.0
         self.bootstrap = None
@@ -313,7 +314,12 @@ def _drive():
                 for fid in folders:
                     drive.release(local, fid)
                 continue
-            driven = [fid for fid in folders if drive.take_control(local, fid)]
+            held = {fid: drive.take_control(local, fid) for fid in folders}
+            driven = [fid for fid, f in held.items() if f]
+            STATE.drive["folders"] = {fid: {"driven": bool(f), "paused": bool(f and f.get("paused")),
+                                            "watcher": bool(f and f.get("fsWatcherEnabled")),
+                                            "rescan_s": f.get("rescanIntervalS") if f else None}
+                                      for fid, f in held.items()}
             cur = {fid: drive.signature(folders[fid]) for fid in driven}
             changed = [fid for fid in driven if cur[fid] != last.get(fid)]
             due = time.time() >= next_window
@@ -331,6 +337,7 @@ def _drive():
                     if not todo:
                         break
                     drive.window(local, todo, core.log)
+                    STATE.drive["last_window"] = time.time()
                     last.update({fid: drive.signature(folders[fid]) for fid in todo})
                     _run_links()                  # convert what just arrived, still paused
                 next_window = time.time() + max(15, int(s.get("sync_window_s", 60)))
@@ -543,7 +550,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "autostart": os.path.exists(_startup_lnk()),
             "startmenu": os.path.exists(_startmenu_lnk()),
             "conflicts": [dict(r, index=i) for i, r in enumerate(hist)][-60:][::-1],
-            "next_scan": STATE.next_scan, "data_dir": paths.data_dir(),
+            "next_scan": STATE.next_scan, "data_dir": paths.data_dir(), "drive": STATE.drive,
             "bootstrap": STATE.bootstrap, "waiting": STATE.waiting,
             "local_missing": bool(STATE.error and "No running Syncthing" in STATE.error),
         }
