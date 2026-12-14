@@ -1,0 +1,78 @@
+"""Android rules, checked against a fake internal-storage tree shaped like a real handheld."""
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from gamesync import catalog, detect, paths  # noqa: E402
+from gamesync.syncthing import normalise_url  # noqa: E402
+
+TREE = {
+    "RetroArch/saves/Banjo-Kazooie (U) [!].srm": "",
+    "Android/data/com.retroarch.aarch64/files/retroarch.cfg":
+        'savefile_directory = "{S}/RetroArch/saves"\n',
+    "Android/data/org.citron.citron_emu/files/nand/user/save/0000000000000000/"
+    "C21179E35DF3D05E3E5F4B4858CD8DF6/0100F2C0115B6000/save.bin": "",
+    "Azahar/config/config.ini": "",
+    "Azahar/sdmc/Nintendo 3DS/00000000000000000000000000000000/x/title/00040000/0011C400/data/s": "",
+    "Azahar/nand/data/x": "",
+    "Drastic/system/drastic_bios_arm7.bin": "",
+    "Drastic/backup/Pokemon Platinum.dsv": "",
+    "dolphin-mmj/GC/USA/Card A/01-GALE-SuperSmashBros.gci": "",
+    "dolphin-mmj/Wii/title/00010000/x": "",
+    "SOH/shipofharkinian.json": "",
+    "SOH/Save/file1.sav": "",
+    "Dusk/config.json": "",
+    "Dusk/USA/Card A/01-GZ2E-gczelda2.gci": "",
+    "Android/data/dev.nxnative.android.peanuts/files/saves/01006A800016E000/save_data/system_data.bin": "",
+}
+
+EXPECT = {
+    "retroarch": "RetroArch/saves",
+    "switch": "Android/data/org.citron.citron_emu/files/nand/user/save/0000000000000000/"
+              "C21179E35DF3D05E3E5F4B4858CD8DF6",
+    "3ds": "Azahar/sdmc/Nintendo 3DS",
+    "ds-melonds": "Drastic/backup",
+    "gamecube": "dolphin-mmj/GC/USA",
+    "wii": "dolphin-mmj/Wii/title",
+    "soh": "SOH/Save",
+    "dusk": "Dusk/USA/Card A",
+    "peanuts": "Android/data/dev.nxnative.android.peanuts/files/saves",
+}
+
+
+class AndroidRules(unittest.TestCase):
+    def test_handheld_layout(self):
+        with tempfile.TemporaryDirectory() as sd:
+            for rel, text in TREE.items():
+                p = os.path.join(sd, rel)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w", encoding="utf-8") as fh:
+                    fh.write(text.replace("{S}", sd.replace("\\", "/")))
+            with mock.patch.object(paths, "os_name", return_value="android"), \
+                    mock.patch.dict(os.environ, {"EXTERNAL_STORAGE": sd}):
+                entries, _families = catalog.load()
+                by_id = {e["id"]: e for e in entries}
+                for eid, rel in EXPECT.items():
+                    r = detect.detect_entry(by_id[eid], None, osn="android")
+                    self.assertEqual(r["state"], "found", eid)
+                    self.assertEqual(os.path.normcase(os.path.normpath(r["path"])),
+                                     os.path.normcase(os.path.normpath(os.path.join(sd, rel))), eid)
+                # Nothing installed for these, so nothing is created.
+                for eid in ("psp", "ps2", "ps1-duckstation", "gamecube-eur"):
+                    self.assertEqual(detect.detect_entry(by_id[eid], None, osn="android")["state"],
+                                     "absent", eid)
+
+
+class Urls(unittest.TestCase):
+    def test_missing_scheme_and_port(self):
+        self.assertEqual(normalise_url("127.0.0.1"), "https://127.0.0.1:8384")
+        self.assertEqual(normalise_url("http://10.0.0.5:8384/"), "http://10.0.0.5:8384")
+        self.assertEqual(normalise_url("nas.local"), "https://nas.local:8384")
+
+
+if __name__ == "__main__":
+    unittest.main()

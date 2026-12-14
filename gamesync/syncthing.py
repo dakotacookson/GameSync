@@ -16,9 +16,20 @@ class SyncthingError(Exception):
     pass
 
 
+def normalise_url(url):
+    """'127.0.0.1' or '10.0.0.5:8384' -> 'https://...:8384' (Syncthing's default port and scheme)."""
+    url = (url or "").strip().rstrip("/")
+    if url and "://" not in url:
+        url = "https://" + url
+    host = url.split("://", 1)[1] if "://" in url else url
+    if url and ":" not in host.split("/", 1)[0]:
+        url += ":8384"
+    return url
+
+
 class Syncthing:
     def __init__(self, url, api_key, name="syncthing"):
-        self.url = url.rstrip("/")
+        self.url = normalise_url(url)
         # Keys copied on a phone can pick up spaces, line breaks or invisible characters.
         self.api_key = re.sub(r"[\s​-‍﻿]", "", api_key or "")
         self.name = name
