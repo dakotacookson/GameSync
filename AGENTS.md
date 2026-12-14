@@ -1,0 +1,73 @@
+# AGENTS.md
+
+Guidance for AI coding agents and contributors working on GameSync.
+
+## What this project is
+
+GameSync is a background app that configures **Syncthing** so game saves sync automatically between a user's
+devices and an always-on Syncthing server. It must work for **anyone** using Syncthing, on any drive layout:
+never hard-code a particular user's paths, IP addresses, device names, folder IDs or NAS layout. Anything
+household-specific is discovered at runtime or stored in the user's own settings / synced catalog.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `gamesync/paths.py` | OS detection, path tokens (`%APPDATA%`, `%XDG_DATA%`, `%SDCARD%`…), UTC time helpers, FAT/exFAT detection |
+| `gamesync/builtin_catalog.json` | Built-in emulator/port entries and families. Each entry: `platforms` rules per OS, `ignore`, `meta` (save reader + system + game) |
+| `gamesync/detect.py` | Rule engine: finds save folders, scans drives for portable installs, expands families |
+| `gamesync/catalog.py` | Loads built-in + custom entries + `site.json` overrides from the synced catalog folder |
+| `gamesync/syncthing.py` | Syncthing REST client and local-instance discovery |
+| `gamesync/engine.py` | Plan (what to change) and Applier (does it): adoption, server folders, join with "newest wins" |
+| `gamesync/conflicts.py` | Resolves `.sync-conflict-` copies: newest kept, other archived, nothing deleted |
+| `gamesync/meta.py` | Game library: ROM and save scanning, ID readers, title/cover providers, merging, Fix match |
+| `gamesync/links.py` | Shared saves between apps on one device (copy-newest bridge) |
+| `gamesync/agent.py` | Background loop + local web server (127.0.0.1) + API used by the UI |
+| `gamesync/ui/index.html` | The whole UI: one file, no build step, no external assets |
+| `gamesync/android_main.py`, `android/` | Android app: Chaquopy runs the same Python engine; a WebView shows the same UI |
+| `gamesync_app.py` | Entry point for the PyInstaller Windows build |
+| `tests/` | Offline unit tests (`python -m unittest discover -s tests`) |
+| `tools/live_selftest.py` | Live end-to-end test against a real Syncthing + server (creates and removes a throwaway folder) |
+| `tools/build_switch_titles.py` | Rebuilds `gamesync/data/switch_titles.json.gz` from blawar/titledb |
+
+## Rules that protect users' saves
+
+1. **Never delete save data.** Replace only after archiving (zip backup, `.stversions`, conflict archive,
+   `linked/` archive). Removing a Syncthing folder must never delete its files.
+2. **Newest wins, in UTC.** Compare POSIX timestamps; never trust files dated more than a day in the future;
+   correct for measured clock skew; treat FAT/exFAT times with suspicion.
+3. **Snapshot before Syncthing sees a folder.** Joining a folder can overwrite local files immediately.
+4. **Read-only by default.** `plan` and scans change nothing; changes happen in `Applier` or on an explicit
+   user action (or Automatic mode, which the user turns on).
+5. **Metadata must never break syncing.** Library/cover code runs in the background and catches its own errors.
+6. **Fail soft, fall back.** Every metadata/cover source is optional; offline means "use the cache".
+
+## Conventions
+
+- **Python standard library only** (it runs unmodified in the Windows exe, on Linux, and inside Android via
+  Chaquopy). No new dependencies without a strong reason.
+- **Python 3.10+.** Keep functions small; comments explain *why*.
+- **UI:** plain HTML/CSS/JS in `index.html`. Every POST needs the `X-GameSync: 1` header; the server only
+  answers on 127.0.0.1 and checks the Host header.
+- **Catalog entries:** add to `builtin_catalog.json` with a `source` field saying how the path was verified.
+  Mark unconfirmed paths `"unverified": true` (they only match folders that already exist). Give every entry a
+  `meta` block (`reader`, `system`, and `game` for single-game ports).
+- **User-visible text:** short, plain language; say what happens to the user's files.
+- **Secrets:** never commit API keys, Syncthing keys, signing keys or personal paths. The Android signing key
+  lives outside the repo and in GitHub secrets.
+
+## Testing
+
+```
+python -m unittest discover -s tests      # must pass before every push (CI runs it)
+python -m gamesync plan                   # read-only check against the real Syncthings
+python tools/live_selftest.py             # end-to-end join test; needs a configured server
+```
+
+Tests must not use the network: set `meta.ONLINE = False` in tests that build the library.
+
+## Releases
+
+Every push to `main` runs `.github/workflows/release.yml`: tests → Windows exe (PyInstaller) and Android APK
+(Gradle + Chaquopy) → GitHub release `v<VERSION>.<run number>`. Bump `VERSION` for a new minor version. The APK
+is signed with the release key from the `ANDROID_*` secrets so updates install over older versions.
