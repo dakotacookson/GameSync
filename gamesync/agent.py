@@ -16,7 +16,7 @@ import urllib.request
 import webbrowser
 
 from . import catalog, conflicts, core, detect, links, meta, paths, settings as st, suggest
-from .syncthing import Syncthing, SyncthingError
+from .syncthing import Syncthing, SyncthingError, Unreachable
 
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,7 +44,8 @@ class State:
         self.entry_paths = {}            # entry id -> save folder on this device
         self.entries = {}                # entry id -> catalog entry
         self.next_links = 0.0
-        self.bootstrap = None            # first-run: waiting for server details from another device
+        self.bootstrap = None
+        self.waiting = None              # "server" / "this device" while it is offline            # first-run: waiting for server details from another device
 
 
 STATE = State()
@@ -66,8 +67,8 @@ def _entry_dict(e, d, status, actions, notes):
 
 
 def _summarize(p):
-    ents = [_entry_dict(r["entry"], r["detect"], r["status"], r["actions"], r["notes"])
-            for r in p["results"]]
+    ents = [dict(_entry_dict(r["entry"], r["detect"], r["status"], r["actions"], r["notes"]),
+                 health=r.get("health")) for r in p["results"]]
     return {"time": time.time(), "entries": ents, "connected": True,
             "global": [a["text"] for a in p["global"] if a["kind"] not in ("note", "error")],
             "global_notes": [a["text"] for a in p["global"] if a["kind"] == "note"],
@@ -138,11 +139,22 @@ def _scan(auto_apply=False):
         s = st.load()
     try:
         p = core.build_plan(s)
+    except Unreachable as ex:
+        # Offline is normal (asleep, another network): keep what we knew and try again soon.
+        if STATE.waiting != ex.who:
+            core.log(f"Waiting for {_who(ex.who)} to come back online; trying again every minute.")
+        STATE.waiting, STATE.error = ex.who, None
+        STATE.next_scan = time.time() + 60
+        if not STATE.summary:
+            STATE.summary = _detect_only()
+        return "waiting"
     except SyncthingError as ex:
-        STATE.error = str(ex)
+        STATE.error, STATE.waiting = str(ex), None
         STATE.summary = _detect_only()
         return "not connected"
-    STATE.error = None
+    if STATE.waiting:
+        core.log(f"{_who(STATE.waiting).capitalize()} is back online.")
+    STATE.error = STATE.waiting = None
     pending = [r for r in p["results"] if r["status"] == "needs changes"] or \
               [a for a in p["global"] if a["kind"] not in ("note", "error")]
     if auto_apply and pending:
@@ -153,6 +165,8 @@ def _scan(auto_apply=False):
         # Joining GameSync's own catalog touches no saves, so it never waits for the user.
         core.log("Joining the GameSync catalog from the server")
         core.apply_plan(p, only={"_catalog"})
+        p = core.build_plan(s)
+    if _repair(p):
         p = core.build_plan(s)
     STATE.summary = _summarize(p)
     try:
@@ -172,6 +186,37 @@ def _scan(auto_apply=False):
     return "scanned"
 
 
+def _repair(p):
+    """Fix folder problems that have one safe answer. Returns True if anything was repaired."""
+    ctx, fixed = p["ctx"], False
+    for r in p["results"]:
+        h, path, fid = r.get("health") or {}, r["detect"].get("path"), r["folder_id"]
+        detail = (h.get("detail") or "").lower()
+        if not detail or not path:
+            continue
+        try:
+            if "marker missing" in detail and os.path.isdir(path) and any(
+                    not n.startswith(".st") for n in os.listdir(path)):
+                # The files are all there, only Syncthing's marker went missing: put it back.
+                os.makedirs(os.path.join(path, ".stfolder"), exist_ok=True)
+            elif "path missing" in detail and r["id"] == "_catalog":
+                os.makedirs(os.path.join(path, ".stfolder"), exist_ok=True)
+            elif "marker missing" in detail and r["id"] == "_catalog":
+                os.makedirs(os.path.join(path, ".stfolder"), exist_ok=True)
+            else:
+                continue
+            ctx.local.scan(fid)
+            core.log(f"[{r['id']}] Repaired: {h.get('detail')}")
+            fixed = True
+        except (OSError, SyncthingError) as ex:
+            core.log(f"[{r['id']}] Could not repair ({h.get('detail')}): {ex}")
+    return fixed
+
+
+def _who(name):
+    return "the sync server" if name == "server" else "this device's Syncthing"
+
+
 def _catalog_only(p):
     """True when the plan is only 'get the catalog' (a new device's first step)."""
     rs = [r for r in p["results"] if r["status"] == "needs changes"]
@@ -181,6 +226,7 @@ def _catalog_only(p):
 def _run_links():
     STATE.next_links = time.time() + 60
     try:
+        links.ensure_auto(STATE.entries, STATE.entry_paths, core.log)
         links.run(STATE.entry_paths, core.log)
     except OSError as ex:
         core.log(f"[link] could not update linked saves: {ex}")
@@ -426,7 +472,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "startmenu": os.path.exists(_startmenu_lnk()),
             "conflicts": [dict(r, index=i) for i, r in enumerate(hist)][-60:][::-1],
             "next_scan": STATE.next_scan, "data_dir": paths.data_dir(),
-            "bootstrap": STATE.bootstrap,
+            "bootstrap": STATE.bootstrap, "waiting": STATE.waiting,
             "local_missing": bool(STATE.error and "No running Syncthing" in STATE.error),
         }
 

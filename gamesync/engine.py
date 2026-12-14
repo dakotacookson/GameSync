@@ -365,7 +365,23 @@ def _plan_entry(ctx, e, det):
 
     real = [a for a in actions if a["kind"] != "adopt"]
     res["status"] = "ready" if not real else "needs changes"
+    res["health"] = folder_health(ctx.local, fid) if fid in ctx.local_folders else None
+    if res["health"] and res["health"]["problem"] and res["status"] == "ready":
+        res["status"] = "problem"
     return res
+
+
+def folder_health(st, fid):
+    """What this Syncthing says about one folder: state, error text, items still to sync."""
+    try:
+        ds = st.db_status(fid)
+        errs = st._req("GET", "/rest/folder/errors", params={"folder": fid}).get("errors") or []
+    except SyncthingError as ex:
+        return {"state": "unknown", "problem": None, "need": 0, "errors": [], "detail": str(ex)}
+    detail = ds.get("error") or ds.get("invalid") or ""
+    problem = detail or (f"{len(errs)} file(s) could not be synced" if errs else "")
+    return {"state": ds.get("state"), "problem": problem or None, "need": ds.get("needTotalItems") or 0,
+            "errors": [f"{e.get('path')}: {e.get('error')}" for e in errs[:5]], "detail": detail}
 
 
 # --------------------------------------------------------------------------- apply
@@ -429,6 +445,15 @@ class Applier:
     def _local_remove_legacy(self, e, res, a):
         self.ctx.local.delete_folder(a["legacy_id"])
         self.ctx.local_folders.pop(a["legacy_id"], None)
+        # The server stops offering the old folder to this device (other devices keep it).
+        try:
+            f = self.ctx.server.folder(a["legacy_id"])
+            keep = [d for d in f.get("devices", []) if d.get("deviceID") != self.ctx.local_id]
+            if len(keep) != len(f.get("devices", [])):
+                f["devices"] = keep
+                self.ctx.server.put_folder(f)
+        except SyncthingError:
+            pass
 
     def _local_share(self, e, res, a):
         f = self.ctx.local.folder(e["folder_id"])

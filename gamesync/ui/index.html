@@ -389,7 +389,7 @@ function avatar(name) {
   return `<div class="avatar" style="background:linear-gradient(135deg,${c},${c}99)">${esc(ini)}</div>`;
 }
 const STATUS = {
-  "ready": ["ok", "Synced"], "needs changes": ["warn", "Needs setup"], "not on this device": ["off", "Not on this device"],
+  "ready": ["ok", "Synced"], "problem": ["bad", "Sync problem"], "needs changes": ["warn", "Needs setup"], "not on this device": ["off", "Not on this device"],
   "skipped on this device": ["off", "Skipped here"], "not connected": ["info", "Found"]
 };
 const ICON = {
@@ -457,7 +457,10 @@ function renderOverview(es, pending, job) {
   $("#ovSub").textContent = `${S.device || "This device"} · ${here.length} games and systems found here`;
   // banner
   let b = "";
-  if (S.error) b = `<div class="banner bad">${ICON.alert}<div class="grow"><b>Can't reach Syncthing.</b> <span class="muted">${esc(S.error)}</span></div><button class="btn small" data-go="settings">Settings</button></div>`;
+  const problems = (S.summary?.entries || []).filter(e => e.status === "problem");
+  if (S.waiting) b = `<div class="banner warn">${ICON.sync}<div class="grow"><b>Waiting for ${S.waiting === "server" ? "your sync server" : "this device's Syncthing"}.</b> <span class="muted">It may be off, asleep or on another network. GameSync carries on by itself when it is back, and your saves still sync between devices that can see each other.</span></div></div>`;
+  else if (problems.length) b = `<div class="banner bad">${ICON.alert}<div class="grow"><b>${problems.length} folder${problems.length > 1 ? "s have" : " has"} a sync problem:</b> <span class="muted">${problems.map(e => esc(e.name) + " (" + esc(e.health?.problem || "") + ")").join("; ")}</span></div><button class="btn small" data-go="games">Details</button></div>`;
+  else if (S.error) b = `<div class="banner bad">${ICON.alert}<div class="grow"><b>Can't reach Syncthing.</b> <span class="muted">${esc(S.error)}</span></div><button class="btn small" data-go="settings">Settings</button></div>`;
   else if (!S.server_configured) b = `<div class="banner warn">${ICON.plug}<div class="grow"><b>Connect your sync server</b> <span class="muted">to start syncing. Until then GameSync only shows what it found.</span></div><button class="btn small primary" onclick="setupModal()">Connect</button></div>`;
   $("#ovBanner").innerHTML = b;
   // hero
@@ -524,6 +527,7 @@ function renderGames(es) {
       <div class="top">${avatar(e.name)}<div class="grow"><h3>${esc(e.name)}</h3>
         <div class="meta"><span class="pill ${cls}">${label}</span><span class="tag">${e.kind === "system" ? "System" : "Game"}</span>${e.custom ? '<span class="tag">Added by you</span>' : ""}${e.family ? '<span class="tag">Auto-found</span>' : ""}</div></div></div>
       ${e.path ? `<div class="path ell" title="${esc(e.path)}">${esc(e.path)}</div>` : `<div class="faint" style="font-size:13px">GameSync will set this up automatically if it's ever installed on this device.</div>`}
+      ${e.status === "problem" ? `<div style="font-size:12.5px;color:var(--bad)">${esc(e.health?.problem || "")}${(e.health?.errors || []).length ? " · " + esc(e.health.errors[0]) : ""}</div>` : ""}
       ${e.status === "needs changes" ? `<div class="faint" style="font-size:12.5px">${esc(e.actions[0] || "")}${e.actions.length > 1 ? ` (+${e.actions.length - 1} more)` : ""}</div>` : ""}
       <div class="acts">
         ${e.path ? `<button class="btn small" onclick="openPath('${esc(js(e.path))}')">${ICON.folder}Open</button>` : ""}

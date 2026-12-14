@@ -80,9 +80,9 @@
   },
   {
    "id": "switch",
-   "name": "Nintendo Switch (Eden, Citron, yuzu, Suyu, Sudachi)",
+   "name": "Nintendo Switch and Switch 2 (Eden, Citron, yuzu, Sudachi, Lichii and other forks)",
    "kind": "system",
-   "source": "checked on a real install + OpenSave presets; checked on a real install (Android: AYN Thor)",
+   "source": "checked on a real install + OpenSave presets; checked on a real install (Android: AYN Thor); Switch 2 forks (Lichii, Frichii, Eglantine, Pound) unverified, same layout assumed",
    "notes": "Synced per user profile: the profile ID is random per install, so each device's own profile folder is used and the ID never enters the synced data.",
    "platforms": {
     "windows": [
@@ -92,7 +92,13 @@
        "citron.exe",
        "yuzu.exe",
        "suyu.exe",
-       "sudachi.exe"
+       "sudachi.exe",
+       "lichii.exe",
+       "litechi.exe",
+       "frichii.exe",
+       "fritchii.exe",
+       "eglantine.exe",
+       "pound.exe"
       ],
       "installed_if": "user",
       "save": "user/nand/user/save/0000000000000000/*"
@@ -116,6 +122,30 @@
      {
       "path": "%APPDATA%/sudachi/nand/user/save/0000000000000000/*",
       "installed_if": "%APPDATA%/sudachi"
+     },
+     {
+      "path": "%APPDATA%/lichii/nand/user/save/0000000000000000/*",
+      "unverified": true
+     },
+     {
+      "path": "%APPDATA%/litechi/nand/user/save/0000000000000000/*",
+      "unverified": true
+     },
+     {
+      "path": "%APPDATA%/frichii/nand/user/save/0000000000000000/*",
+      "unverified": true
+     },
+     {
+      "path": "%APPDATA%/fritchii/nand/user/save/0000000000000000/*",
+      "unverified": true
+     },
+     {
+      "path": "%APPDATA%/eglantine/nand/user/save/0000000000000000/*",
+      "unverified": true
+     },
+     {
+      "path": "%APPDATA%/pound/nand/user/save/0000000000000000/*",
+      "unverified": true
      }
     ],
     "linux": [
@@ -138,6 +168,30 @@
      {
       "path": "%XDG_DATA%/sudachi/nand/user/save/0000000000000000/*",
       "installed_if": "%XDG_DATA%/sudachi"
+     },
+     {
+      "path": "%XDG_DATA%/lichii/nand/user/save/0000000000000000/*",
+      "unverified": true
+     },
+     {
+      "path": "%XDG_DATA%/litechi/nand/user/save/0000000000000000/*",
+      "unverified": true
+     },
+     {
+      "path": "%XDG_DATA%/frichii/nand/user/save/0000000000000000/*",
+      "unverified": true
+     },
+     {
+      "path": "%XDG_DATA%/fritchii/nand/user/save/0000000000000000/*",
+      "unverified": true
+     },
+     {
+      "path": "%XDG_DATA%/eglantine/nand/user/save/0000000000000000/*",
+      "unverified": true
+     },
+     {
+      "path": "%XDG_DATA%/pound/nand/user/save/0000000000000000/*",
+      "unverified": true
      }
     ],
     "android": [
@@ -1283,7 +1337,7 @@
    "name": "Switch games (Peanuts Native)",
    "kind": "system",
    "source": "checked on a real install (Android: AYN Thor)",
-   "notes": "Peanuts runs Switch games natively and keeps one save folder per game (by title ID).",
+   "notes": "Peanuts runs Switch games natively. Each game's save is shared with the same game in your Switch emulator (by title ID), newest wins.",
    "ignore": [
     "*.lock",
     "*.work"
@@ -1300,7 +1354,53 @@
    },
    "meta": {
     "reader": "switch",
-    "system": "switch"
+    "system": "switch",
+    "link_titles_to": [
+     "switch"
+    ]
+   }
+  },
+  {
+   "id": "triforce",
+   "name": "Ocarina of Time, Switch 2 remake (Triforce)",
+   "kind": "game",
+   "source": "checked on a real install (Windows)",
+   "notes": "PC port of the Switch 2 Ocarina of Time (title 0400486024DEC000, the NX2 ROM). Its save is shared with that game in your Switch emulator, newest wins; never with Ship of Harkinian or the N64 game.",
+   "ignore": [],
+   "platforms": {
+    "windows": [
+     {
+      "exe": [
+       "triforce.exe"
+      ],
+      "installed_if": "user/save",
+      "save": "user/save"
+     }
+    ],
+    "linux": [
+     {
+      "exe": [
+       "triforce",
+       "triforce.appimage"
+      ],
+      "installed_if": "user/save",
+      "save": "user/save",
+      "unverified": true
+     }
+    ],
+    "android": []
+   },
+   "meta": {
+    "reader": "port",
+    "system": "switch2",
+    "game": "The Legend of Zelda: Ocarina of Time (Switch 2)",
+    "ids": {
+     "switch": "0400486024DEC000"
+    },
+    "switch_title": "0400486024DEC000",
+    "link_titles_to": [
+     "switch"
+    ]
    }
   }
  ],

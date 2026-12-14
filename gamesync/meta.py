@@ -703,7 +703,8 @@ def scan_saves(entry, path):
                         key=f"save:{entry['id']}:{key or (files[0] if files else title)}"))
 
     if reader == "port":
-        out.append(dict(base, system=system, title=meta.get("game") or entry["name"], ids={},
+        out.append(dict(base, system=system, title=meta.get("game") or entry["name"],
+                        ids=dict(meta.get("ids") or {}),
                         files=[], newest=_newest_in(path), key=f"save:{entry['id']}:*", port=True))
     elif reader == "gci":
         best = {}

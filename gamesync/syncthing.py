@@ -16,6 +16,14 @@ class SyncthingError(Exception):
     pass
 
 
+class Unreachable(SyncthingError):
+    """The Syncthing could not be reached (off, asleep, or another network). Not a fault:
+    GameSync waits and tries again."""
+    def __init__(self, msg, who="syncthing"):
+        super().__init__(msg)
+        self.who = who
+
+
 def normalise_url(url):
     """'127.0.0.1' or '10.0.0.5:8384' -> 'https://...:8384' (Syncthing's default port and scheme)."""
     url = (url or "").strip().rstrip("/")
@@ -57,7 +65,7 @@ class Syncthing:
                     "and upper/lower case matters.")
             raise SyncthingError(f"{self.name}: {method} {path} -> {e.code} {body!r}")
         except (urllib.error.URLError, OSError) as e:
-            raise SyncthingError(f"{self.name}: cannot reach {self.url} ({e})")
+            raise Unreachable(f"{self.name}: cannot reach {self.url} ({e})", who=self.name)
         if not raw:
             return None
         try:

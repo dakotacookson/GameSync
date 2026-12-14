@@ -5,7 +5,7 @@ import os
 import threading
 
 from . import catalog, engine, paths, settings as settings_mod
-from .syncthing import Syncthing, SyncthingError, find_local
+from .syncthing import Syncthing, SyncthingError, Unreachable, find_local
 
 LOG_FILE = os.path.join(paths.data_dir(), "gamesync.log")
 _lock = threading.Lock()
@@ -37,6 +37,8 @@ def connect(s=None):
         local = Syncthing(loc["url"], loc["api_key"], name="this device")
         try:
             local.my_id()
+        except Unreachable:
+            raise                            # off or asleep: wait for it, not a setup problem
         except SyncthingError as ex:
             raise SyncthingError(f"No running Syncthing found on this device at {loc['url']}: {ex}")
     else:
@@ -142,6 +144,11 @@ def apply_plan(p, only=None):
         try:
             ap.apply_entry(entry, r)
             outcomes[r["id"]] = "done"
+        except Unreachable as ex:
+            # Something went offline mid-way: stop here; the next scan picks up where this left off.
+            log(f"[{r['id']}] Paused: {ex.who} went offline. GameSync continues when it is back.")
+            outcomes[r["id"]] = "waiting"
+            break
         except (SyncthingError, OSError) as ex:
             log(f"[{r['id']}] FAILED: {ex}")
             outcomes[r["id"]] = f"failed: {ex}"
