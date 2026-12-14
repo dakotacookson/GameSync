@@ -16,7 +16,9 @@ DEFAULTS = {
     # Share the server's address and API key with the household's other devices through the
     # synced catalog folder, so they connect without typing it (off unless the user turns it on).
     "share_server": False,
-    "remove_unused_folders": True,   # GameSync owns Syncthing: unused folders are removed
+    "remove_unused_folders": True,
+    "gamesync_drives_sync": True,    # folders stay paused; GameSync opens each sync window
+    "sync_window_s": 60,             # how often GameSync collects saves from other devices   # GameSync owns Syncthing: unused folders are removed
     "steamgriddb_key": "",       # optional: better box art from SteamGridDB           # ROM / game library folders (one sub-folder per system)
     "auto_apply": False,         # False = show the plan and wait for "Apply"
     "interval_s": 300,           # how often the background agent rescans

@@ -1,0 +1,84 @@
+"""GameSync drives syncing: folders stay paused and only move inside GameSync's windows."""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from gamesync import drive  # noqa: E402
+
+
+class FakeST:
+    def __init__(self, folders):
+        self.f = {f["id"]: dict(f) for f in folders}
+        self.history = []                          # (fid, paused) every time a folder is saved
+        self.scanned = []
+
+    def folder(self, fid):
+        return dict(self.f[fid]) if fid in self.f else None
+
+    def put_folder(self, f):
+        self.f[f["id"]] = dict(f)
+        self.history.append((f["id"], f.get("paused")))
+
+    def scan(self, fid):
+        assert not self.f[fid]["paused"], "scanned a paused folder"
+        self.scanned.append(fid)
+
+    def db_status(self, fid):
+        return {"state": "idle", "needTotalItems": 0}
+
+    def completion(self, fid, device):
+        return {"completion": 100}
+
+
+class Drive(unittest.TestCase):
+    def test_take_control_pauses_and_stops_syncthing_scanning(self):
+        st = FakeST([{"id": "gs-psp", "type": "sendreceive", "paused": False,
+                      "fsWatcherEnabled": True, "rescanIntervalS": 3600}])
+        self.assertTrue(drive.take_control(st, "gs-psp"))
+        f = st.folder("gs-psp")
+        self.assertEqual((f["paused"], f["fsWatcherEnabled"], f["rescanIntervalS"]), (True, False, 0))
+        drive.take_control(st, "gs-psp")
+        self.assertEqual(len(st.history), 1)       # already in hand: nothing rewritten
+
+    def test_a_joining_folder_is_left_alone(self):
+        st = FakeST([{"id": "gs-new", "type": "receiveonly", "paused": False}])
+        self.assertFalse(drive.take_control(st, "gs-new"))
+        self.assertEqual(st.history, [])
+
+    def test_window_opens_scans_and_closes(self):
+        st = FakeST([{"id": "a", "type": "sendreceive", "paused": True, "devices": [{"deviceID": "S"}]},
+                     {"id": "b", "type": "sendreceive", "paused": True, "devices": []}])
+        drive.window(st, ["a", "b"])
+        self.assertEqual(sorted(st.scanned), ["a", "b"])
+        self.assertTrue(st.folder("a")["paused"] and st.folder("b")["paused"])
+
+    def test_window_closes_even_when_a_device_is_offline(self):
+        st = FakeST([{"id": "a", "type": "sendreceive", "paused": True, "devices": [{"deviceID": "S"}]}])
+        st.completion = lambda fid, d: {"completion": 40}
+        old = drive.WINDOW_TIMEOUT_S
+        drive.WINDOW_TIMEOUT_S = 3
+        try:
+            drive.window(st, ["a"], log=lambda m: None)
+        finally:
+            drive.WINDOW_TIMEOUT_S = old
+        self.assertTrue(st.folder("a")["paused"])
+
+    def test_signature_sees_changes_but_not_half_written_files(self):
+        d = tempfile.mkdtemp(prefix="gs-drive-")
+        try:
+            open(os.path.join(d, "save.sav"), "w").close()
+            a = drive.signature(d)
+            open(os.path.join(d, ".syncthing.save.sav.tmp"), "w").close()
+            self.assertEqual(drive.signature(d), a)
+            with open(os.path.join(d, "save.sav"), "w") as fh:
+                fh.write("progress")
+            self.assertNotEqual(drive.signature(d), a)
+        finally:
+            shutil.rmtree(d)
+
+
+if __name__ == "__main__":
+    unittest.main()

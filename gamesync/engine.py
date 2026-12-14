@@ -552,7 +552,7 @@ class Applier:
         f = ctx.local.default_folder()
         f.update({"id": fid, "label": e["name"], "path": path, "paused": True,
                   "type": "receiveonly" if server_has_data else "sendreceive",
-                  "versioning": _versioning(90), "fsWatcherEnabled": True,
+                  "versioning": _versioning(90), "fsWatcherEnabled": False, "rescanIntervalS": 0,
                   "devices": [{"deviceID": ctx.local_id}, {"deviceID": ctx.server_id}]})
         ctx.local.put_folder(f)
         if _ignore_lines(e):

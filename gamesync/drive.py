@@ -1,0 +1,103 @@
+"""GameSync drives syncing; Syncthing only carries the files.
+
+On this device every game save folder is kept paused in Syncthing, with its own rescans and
+change watcher off (rescanIntervalS 0, fsWatcherEnabled false), so Syncthing never moves anything
+by itself. GameSync opens a short sync window - unpause, scan, upload and download until the
+folder is in step with the other devices, pause again - when a save here has finished changing,
+and every minute to collect saves from other devices. Conversions between apps run only while
+the folders are paused: Syncthing never sends a save a game or a converter is still writing, and
+never changes a file while it is being converted.
+The server is not driven: it is the medium that holds saves until each device collects them.
+"""
+import os
+import time
+
+from .syncthing import SyncthingError
+
+QUIET_S = 5                 # a save counts as finished once it has not changed for this long
+WINDOW_TIMEOUT_S = 180      # a window never stays open longer (a device offline: next window)
+
+
+def signature(path):
+    """Changes whenever a file in the save folder is added, removed or rewritten."""
+    sig = []
+    for root, dirs, files in os.walk(path):
+        dirs[:] = [d for d in dirs if not d.startswith(".st")]
+        for f in files:
+            if f.startswith((".syncthing.", "~syncthing~")) or f.endswith(".gamesync-tmp"):
+                continue                          # Syncthing's or GameSync's half-written files
+            try:
+                st = os.stat(os.path.join(root, f))
+            except OSError:
+                continue
+            sig.append((os.path.relpath(os.path.join(root, f), path), st.st_size, st.st_mtime_ns))
+    return hash(tuple(sorted(sig)))
+
+
+def take_control(local, fid):
+    """Pause the folder and switch off Syncthing's own scanning. Returns False for a folder
+    GameSync must not drive yet (still joining: receive-only)."""
+    f = local.folder(fid)
+    if not f or f.get("type") != "sendreceive":
+        return False
+    if f.get("fsWatcherEnabled") or not f.get("paused") or f.get("rescanIntervalS") != 0:
+        f.update({"fsWatcherEnabled": False, "paused": True, "rescanIntervalS": 0})
+        local.put_folder(f)
+    return True
+
+
+def release(local, fid):
+    """Hand the folder back to Syncthing (when the user turns GameSync's driving off)."""
+    f = local.folder(fid)
+    if f and (f.get("paused") or not f.get("fsWatcherEnabled") or not f.get("rescanIntervalS")):
+        f.update({"fsWatcherEnabled": True, "paused": False, "rescanIntervalS": 3600})
+        local.put_folder(f)
+
+
+def _set_paused(local, fid, paused):
+    f = local.folder(fid)
+    if f and f.get("paused") != paused:
+        f["paused"] = paused
+        local.put_folder(f)
+    return f
+
+
+def _in_step(local, fid, f):
+    s = local.db_status(fid)
+    if s.get("state") != "idle" or s.get("needTotalItems", 0):
+        return False                              # still scanning or downloading
+    for d in f.get("devices", []):                # every connected device has our changes
+        try:
+            c = local.completion(fid, d["deviceID"])
+        except SyncthingError:
+            continue
+        if c and c.get("remoteState", "valid") == "valid" and c.get("completion", 100) < 100:
+            return False
+    return True
+
+
+def window(local, fids, log=None):
+    """Let Syncthing upload and download these folders, then pause them again."""
+    opened = {}
+    try:
+        for fid in fids:
+            f = _set_paused(local, fid, False)
+            if f:
+                opened[fid] = f
+        time.sleep(2)
+        for fid in opened:
+            local.scan(fid)                       # only now does Syncthing look at our changes
+        end = time.time() + WINDOW_TIMEOUT_S
+        waiting = set(opened)
+        while waiting and time.time() < end:
+            time.sleep(2)
+            waiting = {fid for fid in waiting if not _in_step(local, fid, opened[fid])}
+        if waiting and log:
+            log(f"[sync] Not every device was reachable for {', '.join(sorted(waiting))}; "
+                "the rest moves in a later window")
+    finally:
+        for fid in opened:
+            try:
+                _set_paused(local, fid, True)
+            except SyncthingError:
+                pass

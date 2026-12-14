@@ -15,7 +15,7 @@ import traceback
 import urllib.request
 import webbrowser
 
-from . import catalog, cleanup, conflicts, core, detect, links, meta, paths, settings as st, suggest
+from . import catalog, cleanup, conflicts, core, detect, drive, links, meta, paths, settings as st, suggest
 from .syncthing import Syncthing, SyncthingError, Unreachable
 
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
@@ -42,7 +42,8 @@ class State:
         self.dialog_lock = threading.Lock()
         self.library = {"running": False, "games": None, "time": None, "error": None}
         self.entry_paths = {}            # entry id -> save folder on this device
-        self.folder_entries = {}         # Syncthing folder id -> entry id (for instant updates)
+        self.folder_entries = {}         # Syncthing folder id -> entry id
+        self.window_open = False         # a sync window is open (no setup job may start)
         self.entries = {}                # entry id -> catalog entry
         self.next_links = 0.0
         self.bootstrap = None
@@ -293,31 +294,62 @@ def _apply(ids):
     return out
 
 
-def _watch():
-    """Instant updates: Syncthing tells us the moment a save changes here or arrives from another
-    device; that game's shares run a few seconds later (once the game has finished writing)."""
-    since = 0
+def _drive():
+    """GameSync decides when saves move (see drive.py): it waits until a save here has finished
+    changing, converts between apps while the folders are paused, then opens a sync window; it
+    also opens one every minute to collect saves from other devices, and converts what arrived."""
+    last = {}                                     # folder -> its files when its last window closed
+    next_window = 0.0
     while True:
+        time.sleep(3)
         try:
+            s = st.load()
+            folders = {fid: STATE.entry_paths[eid] for fid, eid in STATE.folder_entries.items()
+                       if eid in STATE.entry_paths and fid != cleanup.CATALOG_ID}
+            if not folders or STATE.job["running"]:
+                continue
             local = core.connect()[0]
-            for ev in local.events(since, timeout=60):
-                since = max(since, ev.get("id", 0))
-                fid = (ev.get("data") or {}).get("folder")
-                if fid and fid in STATE.folder_entries:
-                    STATE.next_links = min(STATE.next_links, time.time() + 5)
-        except Exception:                            # Syncthing restarting or offline: try again
-            since = 0
+            if not s.get("gamesync_drives_sync", True):
+                for fid in folders:
+                    drive.release(local, fid)
+                continue
+            driven = [fid for fid in folders if drive.take_control(local, fid)]
+            cur = {fid: drive.signature(folders[fid]) for fid in driven}
+            changed = [fid for fid in driven if cur[fid] != last.get(fid)]
+            due = time.time() >= next_window
+            if not changed and not due:
+                continue
+            if changed:
+                time.sleep(drive.QUIET_S)
+                if any(drive.signature(folders[fid]) != cur[fid] for fid in changed):
+                    continue                      # a game is still writing: wait for it
+            STATE.window_open = True
+            try:
+                _run_links()                      # convert first, while nothing can move
+                for _round in range(2):
+                    todo = driven if (due and _round == 0) else                         [fid for fid in driven if drive.signature(folders[fid]) != last.get(fid)]
+                    if not todo:
+                        break
+                    drive.window(local, todo, core.log)
+                    last.update({fid: drive.signature(folders[fid]) for fid in todo})
+                    _run_links()                  # convert what just arrived, still paused
+                next_window = time.time() + max(15, int(s.get("sync_window_s", 60)))
+            finally:
+                STATE.window_open = False
+        except Exception:                         # Syncthing restarting or offline: try again
+            traceback.print_exc()
             time.sleep(15)
 
 
 def _loop():
-    threading.Thread(target=_watch, daemon=True).start()
+    threading.Thread(target=_drive, daemon=True).start()
     while True:
         try:
             s = st.load()
-            if time.time() >= STATE.next_links and STATE.entry_paths and not STATE.job["running"]:
-                _run_links()
-            if time.time() >= STATE.next_scan and not STATE.job["running"]:
+            driving = s.get("gamesync_drives_sync", True)
+            if not driving and time.time() >= STATE.next_links and STATE.entry_paths and                     not STATE.job["running"]:
+                _run_links()                      # (when GameSync drives, the drive thread does this)
+            if time.time() >= STATE.next_scan and not STATE.job["running"] and not STATE.window_open:
                 STATE.next_scan = time.time() + max(60, int(s.get("interval_s", 300)))
                 _start_job("scan", lambda: _scan(auto_apply=bool(s.get("auto_apply"))))
         except Exception:
