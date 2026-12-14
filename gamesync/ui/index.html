@@ -313,6 +313,8 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
       </div>
       <div class="hint">Find the API key in the server's Syncthing web page under <b>Actions → Settings → General</b>.</div>
       <div class="row" style="margin-top:14px"><button class="btn" id="btnTest">Test connection</button><button class="btn primary" id="btnSaveServer">Save</button><span id="testOut" class="muted"></span></div>
+      <div class="setting" style="margin-top:14px"><div class="grow"><b>Syncthing on this device</b><span id="stModeNote">GameSync has Syncthing built in. Automatic uses a Syncthing this device already has (SyncTrayzor, a normal install, Syncthing-Fork) and the built-in one where there is none.</span></div>
+        <select class="t" id="sStMode" style="width:190px"><option value="auto">Automatic</option><option value="builtin">Built-in</option><option value="existing">My own Syncthing</option></select></div>
       <div class="setting" style="margin-top:14px"><div class="grow"><b>Let my other devices connect automatically</b><span>New phones, handhelds and PCs get the server's address and key from this device, so you only set up their own Syncthing. The details are shared only with devices your server already trusts, through the GameSync catalog folder.</span></div><label class="switch"><input type="checkbox" id="sShare"><span></span></label></div>
     </div>
     <div class="card">
@@ -846,6 +848,10 @@ function renderSettings(full) {
   $("#lUrl").value = (s.local || {}).url || ""; $("#lKey").placeholder = (s.local || {}).api_key === "set" ? "Saved (leave empty to keep)" : "";
   if (S.os === "android" || (s.local || {}).url) $("#localBox").open = true;
   $("#sShare").checked = !!s.share_server;
+  $("#sStMode").value = s.syncthing_mode || "auto";
+  const stI = S.syncthing || {};
+  $("#stModeNote").textContent = (stI.uses === "builtin" ? `Using the built-in Syncthing ${stI.builtin_version || ""}${stI.builtin_running ? " (running)" : ""}.` :
+    stI.uses === "existing" ? "Using this device's own Syncthing." : "") + " Automatic uses a Syncthing this device already has and the built-in one where there is none.";
   $("#sName").value = s.device_name || ""; $("#sAuto").checked = !!s.auto_apply; $("#sConf").checked = s.auto_resolve_conflicts !== false;
   const mins = Math.round((s.interval_s || 300) / 60); $("#sInt").value = [2, 5, 15, 30, 60].includes(mins) ? mins : 5;
   renderRoots();
@@ -861,6 +867,7 @@ $("#sName").onchange = e => saveSetting({device_name: e.target.value.trim()}, "S
 $("#sAuto").onchange = e => saveSetting({auto_apply: e.target.checked}, e.target.checked ? "Automatic mode on" : "Automatic mode off");
 $("#sShare").onchange = async e => { await saveSetting({share_server: e.target.checked}, e.target.checked ? "Your other devices will connect automatically" : "Server details no longer shared"); api("/api/scan", {}); };
 $("#sConf").onchange = e => saveSetting({auto_resolve_conflicts: e.target.checked}, "Saved");
+$("#sStMode").onchange = async e => { await saveSetting({syncthing_mode: e.target.value}, "Syncthing choice saved; reconnecting"); api("/api/scan", {}); };
 $("#sInt").onchange = e => saveSetting({interval_min: +e.target.value}, "Saved");
 $("#btnAddRoot").onclick = async () => { const r = await api("/api/pick-folder", {}); if (r.path) { await saveSetting({library_roots: [...(S.settings.library_roots || []), r.path]}, "Folder added"); renderRoots(); } };
 function renderRoms() {

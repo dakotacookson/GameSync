@@ -680,6 +680,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             s.setdefault("local", {})["url"] = b["local_url"].strip().rstrip("/")
         if b.get("local_key"):
             s.setdefault("local", {})["api_key"] = b["local_key"].strip()
+        if b.get("syncthing_mode") in ("auto", "builtin", "existing") and                 b["syncthing_mode"] != s.get("syncthing_mode", "auto"):
+            s["syncthing_mode"] = b["syncthing_mode"]
+            s.pop("syncthing_resolved", None)        # choose again with the new setting
+            if b["syncthing_mode"] == "existing":
+                bundled.stop(s.get("builtin"))       # never two Syncthings managing one device
         if "interval_min" in b:
             s["interval_s"] = max(1, int(b["interval_min"])) * 60
         if "library_roots" in b:
