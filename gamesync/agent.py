@@ -228,6 +228,12 @@ def _run_links():
     try:
         links.ensure_auto(STATE.entries, STATE.entry_paths, core.log)
         links.run(STATE.entry_paths, core.log)
+        # Conflicts are settled within a minute (newest wins, the other copy archived), so a
+        # conflict copy never lingers, and the catalog's shared lists are merged.
+        if st.load().get("auto_resolve_conflicts", True):
+            conflicts.resolve("_catalog", "GameSync catalog", catalog.catalog_dir(), core.log)
+            for eid, path in STATE.entry_paths.items():
+                conflicts.resolve(eid, (STATE.entries.get(eid) or {}).get("name", eid), path, core.log)
     except OSError as ex:
         core.log(f"[link] could not update linked saves: {ex}")
 
