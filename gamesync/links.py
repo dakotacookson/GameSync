@@ -24,16 +24,37 @@ from .convert import ps2
 LINKS_FILE = "links.json"
 
 
-def load():
+# Links the user makes are shared through the catalog (links.json). Links GameSync works out
+# itself depend on this device's own paths, so they stay on this device (links_auto.json);
+# every device works out its own.
+def _auto_path():
+    return os.path.join(paths.data_dir(), "links_auto.json")
+
+
+def _read_links(path):
     try:
-        with open(os.path.join(catalog.catalog_dir(), LINKS_FILE), encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             return json.load(fh).get("links", [])
     except (OSError, ValueError):
         return []
 
 
+def load():
+    shared = [lk for lk in _read_links(os.path.join(catalog.catalog_dir(), LINKS_FILE)) if not lk.get("auto")]
+    return shared + _read_links(_auto_path())
+
+
 def _save(links):
-    catalog._write_json(os.path.join(catalog.catalog_dir(), LINKS_FILE), {"links": links})
+    shared_file = os.path.join(catalog.catalog_dir(), LINKS_FILE)
+    shared = [lk for lk in links if not lk.get("auto")]
+    old = _read_links(shared_file)
+    if shared != old:                            # only rewrite the shared file when it changed
+        catalog._write_json(shared_file, {"links": shared})
+    os.makedirs(paths.data_dir(), exist_ok=True)
+    tmp = _auto_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump({"links": [lk for lk in links if lk.get("auto")]}, fh)
+    os.replace(tmp, _auto_path())
 
 
 def add(title, members, game_key=None):

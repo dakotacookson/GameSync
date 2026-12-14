@@ -89,6 +89,16 @@ class SwitchLinks(unittest.TestCase):
         self.sync()
         self.assertEqual(len([lk for lk in self.links.load() if lk["game"] == "switch:" + TOTK]), 1)
 
+    def test_automatic_links_stay_on_this_device(self):
+        put(os.path.join(self.peanuts, TOTK, "a.sav"), "x", 10)
+        self.sync()
+        import json
+        shared = os.path.join(self.tmp, "cat", "links.json")
+        if os.path.exists(shared):
+            with open(shared) as fh:
+                self.assertFalse([lk for lk in json.load(fh)["links"] if lk.get("auto")])
+        self.assertTrue([lk for lk in self.links.load() if lk.get("auto")])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -42,6 +42,7 @@ class State:
         self.dialog_lock = threading.Lock()
         self.library = {"running": False, "games": None, "time": None, "error": None}
         self.entry_paths = {}            # entry id -> save folder on this device
+        self.folder_entries = {}         # Syncthing folder id -> entry id (for instant updates)
         self.entries = {}                # entry id -> catalog entry
         self.next_links = 0.0
         self.bootstrap = None
@@ -188,6 +189,7 @@ def _scan(auto_apply=False):
     found = [r for r in p["results"] if r["id"] != "_catalog" and r["detect"].get("path")
              and r["detect"].get("state") in ("found", "installed")]
     STATE.entry_paths = {r["id"]: r["detect"]["path"] for r in found}
+    STATE.folder_entries = {r["folder_id"]: r["id"] for r in found if r.get("folder_id")}
     STATE.entries = {r["id"]: r["entry"] for r in found}
     _run_links()
     _build_library()
@@ -291,7 +293,25 @@ def _apply(ids):
     return out
 
 
+def _watch():
+    """Instant updates: Syncthing tells us the moment a save changes here or arrives from another
+    device; that game's shares run a few seconds later (once the game has finished writing)."""
+    since = 0
+    while True:
+        try:
+            local = core.connect()[0]
+            for ev in local.events(since, timeout=60):
+                since = max(since, ev.get("id", 0))
+                fid = (ev.get("data") or {}).get("folder")
+                if fid and fid in STATE.folder_entries:
+                    STATE.next_links = min(STATE.next_links, time.time() + 5)
+        except Exception:                            # Syncthing restarting or offline: try again
+            since = 0
+            time.sleep(15)
+
+
 def _loop():
+    threading.Thread(target=_watch, daemon=True).start()
     while True:
         try:
             s = st.load()
