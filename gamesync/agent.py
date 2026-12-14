@@ -44,6 +44,7 @@ class State:
         self.entry_paths = {}            # entry id -> save folder on this device
         self.entries = {}                # entry id -> catalog entry
         self.next_links = 0.0
+        self.bootstrap = None            # first-run: waiting for server details from another device
 
 
 STATE = State()
@@ -129,6 +130,12 @@ def _start_job(kind, fn):
 
 def _scan(auto_apply=False):
     s = st.load()
+    if not (s["server"].get("url") and s["server"].get("api_key")):
+        try:
+            STATE.bootstrap = core.bootstrap_server(s)
+        except (SyncthingError, OSError) as ex:
+            STATE.bootstrap = f"error: {ex}"
+        s = st.load()
     try:
         p = core.build_plan(s)
     except SyncthingError as ex:
@@ -143,6 +150,10 @@ def _scan(auto_apply=False):
         core.apply_plan(p)
         p = core.build_plan(s)
     STATE.summary = _summarize(p)
+    try:
+        core.share_server_connection(p, s)
+    except (SyncthingError, OSError) as ex:
+        core.log(f"Could not share the server connection: {ex}")
     found = [r for r in p["results"] if r["id"] != "_catalog" and r["detect"].get("path")
              and r["detect"].get("state") == "found"]
     STATE.entry_paths = {r["id"]: r["detect"]["path"] for r in found}
@@ -404,6 +415,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "startmenu": os.path.exists(_startmenu_lnk()),
             "conflicts": [dict(r, index=i) for i, r in enumerate(hist)][-60:][::-1],
             "next_scan": STATE.next_scan, "data_dir": paths.data_dir(),
+            "bootstrap": STATE.bootstrap,
             "local_missing": bool(STATE.error and "No running Syncthing" in STATE.error),
         }
 
@@ -488,7 +500,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def api_settings(self, b):
         s = st.load()
-        for k in ("device_name", "auto_apply", "auto_resolve_conflicts"):
+        for k in ("device_name", "auto_apply", "auto_resolve_conflicts", "share_server"):
             if k in b:
                 s[k] = b[k]
         if "local_url" in b:

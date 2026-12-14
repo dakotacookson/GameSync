@@ -13,6 +13,9 @@ DEFAULTS = {
     "local": {"url": "", "api_key": ""},
     "library_roots": [],         # extra folders to search for emulators and ports
     "rom_folders": [],
+    # Share the server's address and API key with the household's other devices through the
+    # synced catalog folder, so they connect without typing it (off unless the user turns it on).
+    "share_server": False,
     "steamgriddb_key": "",       # optional: better box art from SteamGridDB           # ROM / game library folders (one sub-folder per system)
     "auto_apply": False,         # False = show the plan and wait for "Apply"
     "interval_s": 300,           # how often the background agent rescans

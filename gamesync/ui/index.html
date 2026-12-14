@@ -313,6 +313,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
       </div>
       <div class="hint">Find the API key in the server's Syncthing web page under <b>Actions → Settings → General</b>.</div>
       <div class="row" style="margin-top:14px"><button class="btn" id="btnTest">Test connection</button><button class="btn primary" id="btnSaveServer">Save</button><span id="testOut" class="muted"></span></div>
+      <div class="setting" style="margin-top:14px"><div class="grow"><b>Let my other devices connect automatically</b><span>New phones, handhelds and PCs get the server's address and key from this device, so you only set up their own Syncthing. The details are shared only with devices your server already trusts, through the GameSync catalog folder.</span></div><label class="switch"><input type="checkbox" id="sShare"><span></span></label></div>
     </div>
     <div class="card">
       <h2>This device</h2>
@@ -440,6 +441,10 @@ function render() {
   if (view === "games") renderGames(es);
   if (view === "activity") renderActivity();
   if (view === "settings") renderSettings(false);
+  if (window._wizServer && $("#scrim").classList.contains("on")) {
+    if (S.server_configured) { window._wizServer = false; closeModal(); toast("Connected to your server using the details from your other devices", "ok"); }
+    else if (S.bootstrap === "waiting" && window._wizState !== "waiting") setupModal();
+  }
   if ((!S.server_configured || S.local_missing) && !sessionStorage.getItem("setupLater") && !$("#scrim").classList.contains("on")) setupModal();
 }
 
@@ -836,6 +841,7 @@ function renderSettings(full) {
   $("#sUrl").value = s.server.url || ""; $("#sKey").value = ""; $("#sKey").placeholder = s.server.api_key === "set" ? "Saved (leave empty to keep)" : "Paste the server's API key";
   $("#lUrl").value = (s.local || {}).url || ""; $("#lKey").placeholder = (s.local || {}).api_key === "set" ? "Saved (leave empty to keep)" : "";
   if (S.os === "android" || (s.local || {}).url) $("#localBox").open = true;
+  $("#sShare").checked = !!s.share_server;
   $("#sName").value = s.device_name || ""; $("#sAuto").checked = !!s.auto_apply; $("#sConf").checked = s.auto_resolve_conflicts !== false;
   const mins = Math.round((s.interval_s || 300) / 60); $("#sInt").value = [2, 5, 15, 30, 60].includes(mins) ? mins : 5;
   renderRoots();
@@ -849,6 +855,7 @@ function renderRoots() {
 async function saveSetting(obj, msg) { await api("/api/settings", obj); S.settings = (await api("/api/state")).settings; if (msg) toast(msg, "ok"); }
 $("#sName").onchange = e => saveSetting({device_name: e.target.value.trim()}, "Saved");
 $("#sAuto").onchange = e => saveSetting({auto_apply: e.target.checked}, e.target.checked ? "Automatic mode on" : "Automatic mode off");
+$("#sShare").onchange = async e => { await saveSetting({share_server: e.target.checked}, e.target.checked ? "Your other devices will connect automatically" : "Server details no longer shared"); api("/api/scan", {}); };
 $("#sConf").onchange = e => saveSetting({auto_resolve_conflicts: e.target.checked}, "Saved");
 $("#sInt").onchange = e => saveSetting({interval_min: +e.target.value}, "Saved");
 $("#btnAddRoot").onclick = async () => { const r = await api("/api/pick-folder", {}); if (r.path) { await saveSetting({library_roots: [...(S.settings.library_roots || []), r.path]}, "Folder added"); renderRoots(); } };
@@ -920,13 +927,20 @@ async function wizSaveLocal(steps) {
   closeModal(); toast("Connected. Scanning your device…", "ok"); await api("/api/scan", {}); refresh();
 }
 function wizServer(step, steps) {
-  modal(wizHead("Connect to your sync server", "The always-on Syncthing (on your NAS, home server or PC) where every device's saves meet.", step, steps) + `
-    <label class="f" style="margin-top:20px">Server address</label><input class="t" id="wUrl" placeholder="192.168.1.20 or https://nas.local:8384" value="${esc(S.settings.server.url || "")}">
+  window._wizServer = true;
+  const b = S.bootstrap || "";
+  window._wizState = b;
+  const auto = b === "waiting" ? `<div class="sugg" style="margin-top:16px"><span style="color:var(--accent2)">${ICON.sync}</span><div class="grow"><b>Getting the server details from your other devices…</b><div class="faint" style="font-size:12.5px">Your server offered the GameSync catalog and it was accepted. This finishes by itself in a minute or two.</div></div></div>`
+    : `<div class="sugg" style="margin-top:16px"><span style="color:var(--accent2)">${ICON.info}</span><div class="grow"><b>Skip typing this</b><div class="faint" style="font-size:12.5px">On a computer where GameSync is already set up, turn on Settings → <b>Let my other devices connect automatically</b>. This device then gets the server details by itself, as long as its Syncthing is connected to the server.</div></div><button class="btn small" onclick="wizCheck()">Check now</button></div>`;
+  modal(wizHead("Connect to your sync server", "The always-on Syncthing (on your NAS, home server or PC) where every device's saves meet.", step, steps) + auto + `
+    <details ${b === "waiting" ? "" : "open"} style="margin-top:12px"><summary class="muted" style="cursor:pointer">Enter the server details yourself</summary>
+    <label class="f" style="margin-top:12px">Server address</label><input class="t" id="wUrl" placeholder="192.168.1.20 or https://nas.local:8384" value="${esc(S.settings.server.url || "")}">
     <label class="f">API key</label><input class="t" id="wKey" type="password" placeholder="From the server's Syncthing: Actions → Settings → General">
-    <div class="faint" style="font-size:12.5px;margin-top:6px">This is the server's own Syncthing, not the one on this device.</div>
+    <div class="faint" style="font-size:12.5px;margin-top:6px">This is the server's own Syncthing, not the one on this device.</div></details>
     <div id="wOut" class="hint"></div>
     <div class="foot">${LATER}<button class="btn" onclick="wizTest()">Test</button><button class="btn primary" onclick="wizSave()">Connect</button></div>`);
 }
+async function wizCheck() { await api("/api/scan", {}); toast("Checking…"); setTimeout(refresh, 2500); }
 async function wizTest() {
   $("#wOut").textContent = "Testing…";
   const r = await api("/api/test-server", {url: $("#wUrl").value, key: $("#wKey").value});

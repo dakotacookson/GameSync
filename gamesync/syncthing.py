@@ -97,6 +97,11 @@ class Syncthing:
         return self._req("PUT", f"/rest/config/devices/{d['deviceID']}", d)
 
     # --- database ----------------------------------------------------------
+    def pending_folders(self):
+        """Folders other devices offer to this one: {folder id: {device id: {label, time}}}."""
+        data = self._req("GET", "/rest/cluster/pending/folders") or {}
+        return {fid: (v.get("offeredBy") or {}) for fid, v in data.items()}
+
     def db_status(self, fid):
         return self._req("GET", "/rest/db/status", params={"folder": fid})
 

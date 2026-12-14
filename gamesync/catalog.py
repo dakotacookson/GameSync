@@ -23,7 +23,12 @@ SITE_FILE = "site.json"
 
 
 def catalog_dir():
-    d = os.path.join(paths.data_dir(), "catalog")
+    if paths.os_name() == "android":
+        # Syncthing-Fork is a separate app and cannot see GameSync's private files, so the
+        # synced catalog lives in shared storage.
+        d = "/storage/emulated/0/GameSync/catalog"
+    else:
+        d = os.path.join(paths.data_dir(), "catalog")
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -80,7 +85,8 @@ def load_builtin():
 
 
 # Other shared data kept in the synced catalog folder; never read as catalog entries.
-RESERVED_FILES = {SITE_FILE, "meta_overrides.json", "links.json"}
+SERVER_FILE = "server.json"          # the server's address and key, shared with the user's devices
+RESERVED_FILES = {SITE_FILE, "meta_overrides.json", "links.json", SERVER_FILE}
 
 
 def load_custom():
