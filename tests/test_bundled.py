@@ -76,13 +76,21 @@ class Bundled(unittest.TestCase):
 
     def test_credentials_are_made_once_and_kept_private(self):
         from gamesync import settings
-        s = {}
-        b1, changed = self.b.credentials(s)
+        b1, changed = self.b.credentials()
         self.assertTrue(changed and len(b1["api_key"]) >= 32 and len(b1["gui_password"]) >= 32)
-        b2, changed = self.b.credentials(s)
+        b2, changed = self.b.credentials()
         self.assertFalse(changed)
         self.assertEqual(b1["api_key"], b2["api_key"])
-        self.assertEqual(settings.public(dict(s, server={}))["builtin"], {"port": b1["port"]})
+        self.assertNotIn("builtin", settings.load())       # not in settings.json at all
+
+    def test_two_parts_starting_together_agree_on_the_key(self):
+        import threading
+        keys = []
+        ts = [threading.Thread(target=lambda: keys.append(self.b.credentials()[0]["api_key"]))
+              for _ in range(8)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(len(set(keys)), 1)
 
     def test_syncthing_runs_without_its_web_page(self):
         cmd = self._cmd("syncthing", {"port": 8385, "api_key": "k"})
@@ -101,20 +109,20 @@ class Bundled(unittest.TestCase):
 
     def test_starts_answers_and_restarts_after_a_crash(self):
         s, saved = {}, []
-        url, key = self.b.ensure_running(s, saved.append)
+        url, key = self.b.ensure_running(s)
         self.assertEqual(self.wait_ping(url, key), 200)
         self.b._proc.kill()                                  # it crashes
         time.sleep(4)                                        # the supervisor waits 2 s, then restarts
         self.assertEqual(self.wait_ping(url, key), 200)
-        self.assertEqual(self.b.ensure_running(s, saved.append), (url, key))   # still the same one
+        self.assertEqual(self.b.ensure_running(s), (url, key))   # still the same one
 
     def test_reuses_one_left_running(self):
         s = {}
-        url, key = self.b.ensure_running(s, lambda x: None)
+        url, key = self.b.ensure_running(s)
         self.wait_ping(url, key)
         left = self.b._proc
         self.b._proc = None                                  # GameSync restarted; Syncthing did not
-        self.assertEqual(self.b.ensure_running(s, lambda x: None), (url, key))
+        self.assertEqual(self.b.ensure_running(s), (url, key))
         self.assertIsNone(self.b._proc)                      # no second copy started
         left.kill()
 

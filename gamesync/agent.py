@@ -585,8 +585,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "startmenu": os.path.exists(_startmenu_lnk()),
             "conflicts": [dict(r, index=i) for i, r in enumerate(hist)][-60:][::-1],
             "next_scan": STATE.next_scan, "data_dir": paths.data_dir(), "drive": STATE.drive,
-            "syncthing": {"mode": s.get("syncthing_mode", "auto"), "uses": s.get("syncthing_resolved"),
-                          "builtin_running": bundled.running(), "builtin_version": bundled.VERSION,
+            "syncthing": {"mode": s.get("syncthing_mode", "auto"),
+                          "uses": s.get("syncthing_mode") if s.get("syncthing_mode") in ("builtin", "existing")
+                          else s.get("syncthing_resolved"),
+                          "builtin_running": bundled.is_up(), "builtin_version": bundled.VERSION,
                           "builtin_available": bool(bundled.binary())},
             "bootstrap": STATE.bootstrap, "waiting": STATE.waiting,
             "local_missing": bool(STATE.error and "No running Syncthing" in STATE.error),
@@ -684,7 +686,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             s["syncthing_mode"] = b["syncthing_mode"]
             s.pop("syncthing_resolved", None)        # choose again with the new setting
             if b["syncthing_mode"] == "existing":
-                bundled.stop(s.get("builtin"))       # never two Syncthings managing one device
+                bundled.stop()                       # never two Syncthings managing one device
         if "interval_min" in b:
             s["interval_s"] = max(1, int(b["interval_min"])) * 60
         if "library_roots" in b:
@@ -823,7 +825,7 @@ def main(open_window_now=True):
             open_window(port)
         return
     import atexit
-    atexit.register(lambda: bundled.stop(st.load().get("builtin")))   # the built-in Syncthing ends with us
+    atexit.register(bundled.stop)                    # the built-in Syncthing ends with us
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
     threading.Thread(target=_loop, daemon=True).start()

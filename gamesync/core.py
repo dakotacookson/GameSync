@@ -62,7 +62,7 @@ def connect(s=None):
         if local is None:
             raise existing_error or SyncthingError("No running Syncthing found on this device.")
     else:
-        url, key = bundled.ensure_running(s, settings_mod.save, log)
+        url, key = bundled.ensure_running(s, log=log)
         local = Syncthing(url, key, name="this device")
         if not bundled.configured:
             _wait_ready(local)
@@ -70,7 +70,7 @@ def connect(s=None):
             bundled.configured = True
     if s.get("syncthing_resolved") != mode and s.get("syncthing_mode", "auto") == "auto":
         s["syncthing_resolved"] = mode
-        settings_mod.save(s)
+        settings_mod.update(syncthing_resolved=mode)
     server = None
     srv = s.get("server", {})
     if srv.get("url") and srv.get("api_key"):

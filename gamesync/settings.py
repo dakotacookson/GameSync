@@ -55,6 +55,14 @@ def save(s):
     os.replace(tmp, path())
 
 
+def update(**values):
+    """Change only these settings, on the file as it is now (never a stale copy of the rest)."""
+    s = load()
+    s.update(values)
+    save(s)
+    return s
+
+
 def public(s):
     """Settings safe to show in the UI (API keys hidden)."""
     out = json.loads(json.dumps(s))

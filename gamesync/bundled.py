@@ -26,6 +26,7 @@ from . import paths
 VERSION = "v2.2.0"                       # the version CI bundles (see .github/workflows)
 GUI_PORT = 8385                          # never 8384: that is a separate Syncthing's default
 _lock = threading.Lock()
+_cred_lock = threading.Lock()
 _proc = None
 _supervisor = None
 _stopping = False
@@ -63,21 +64,47 @@ def free_port(preferred, host="127.0.0.1"):
     raise OSError(f"no free port near {preferred}")
 
 
-def credentials(s):
-    """The built-in Syncthing's address, API key and locked web-page login, made once and kept
-    in this device's settings (never synced, never shown)."""
-    b = s.setdefault("builtin", {})
-    changed = False
-    if not b.get("api_key"):
-        b["api_key"] = secrets.token_urlsafe(32)
-        changed = True
-    if not b.get("gui_password"):
-        b["gui_user"], b["gui_password"] = "gamesync", secrets.token_urlsafe(32)
-        changed = True
-    if not b.get("port"):
-        b["port"] = GUI_PORT
-        changed = True
-    return b, changed
+def _cred_path():
+    return os.path.join(home(), "gamesync-credentials.json")
+
+
+def credentials(s=None):
+    """The built-in Syncthing's port, API key and locked web-page login: made once, under a lock,
+    and kept in a private file of their own (never synced, never shown), so two parts of GameSync
+    starting at the same moment always agree on them. Returns (creds, changed)."""
+    import json
+    with _cred_lock:
+        try:
+            with open(_cred_path(), encoding="utf-8") as fh:
+                b = json.load(fh)
+        except (OSError, ValueError):
+            b = {}
+        legacy = (s or {}).get("builtin") or {}             # from v0.3.27/28 settings.json
+        for k in ("api_key", "gui_user", "gui_password", "port"):
+            if not b.get(k) and legacy.get(k):
+                b[k] = legacy[k]
+        changed = False
+        if not b.get("api_key"):
+            b["api_key"] = secrets.token_urlsafe(32)
+            changed = True
+        if not b.get("gui_password"):
+            b["gui_user"], b["gui_password"] = "gamesync", secrets.token_urlsafe(32)
+            changed = True
+        if not b.get("port"):
+            b["port"] = GUI_PORT
+            changed = True
+        if changed or not os.path.isfile(_cred_path()):
+            save_credentials(b)
+        return b, changed
+
+
+def save_credentials(b):
+    import json
+    os.makedirs(home(), exist_ok=True)
+    tmp = _cred_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(b, fh)
+    os.replace(tmp, _cred_path())
 
 
 def _hidden():
@@ -149,22 +176,27 @@ def running():
     return _proc is not None and _proc.poll() is None
 
 
-def ensure_running(s, save, log=lambda m: None):
+def is_up():
+    """Answering right now (also when this session reused one already running)."""
+    if running():
+        return True
+    return os.path.isfile(_cred_path()) and _ping(credentials()[0])
+
+
+def ensure_running(s=None, save=None, log=lambda m: None):
     """Start the built-in Syncthing if it is not running. Returns (url, api_key)."""
     global _supervisor, _stopping
     exe = binary()
     if not exe:
         raise FileNotFoundError("this GameSync build has no built-in Syncthing")
-    b, changed = credentials(s)
     with _lock:
+        b, _changed = credentials(s)
         if not running() and _ping(b):
             return f"http://127.0.0.1:{b['port']}", b["api_key"]   # still running from last time
         if not running():
             if not _port_is_ours(b):
                 b["port"] = free_port(b["port"])
-                changed = True
-            if changed:
-                save(s)
+                save_credentials(b)
             _generate(exe, b)
             _stopping = False
             _launch(exe, b)
@@ -213,6 +245,7 @@ def first_start_settings(st):
 
 
 def stop(b=None):
+    b = b or (credentials()[0] if os.path.isfile(_cred_path()) else None)
     """Stop it. Syncthing runs as a small watcher process plus the real worker, so it is asked to
     shut down through its API (which ends both cleanly); the whole process tree is ended only if
     that does not work."""
