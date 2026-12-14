@@ -16,6 +16,10 @@ val copyPython by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("python-src/gamesync"))
 }
 tasks.named("preBuild") { dependsOn(copyPython) }
+// Chaquopy's own tasks read the copied sources, so they must run after the copy.
+tasks.matching { it.name.contains("Python") && it.name != "copyPython" }.configureEach {
+    dependsOn(copyPython)
+}
 
 android {
     namespace = "app.gamesync"
