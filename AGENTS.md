@@ -21,7 +21,9 @@ household-specific is discovered at runtime or stored in the user's own settings
 | `gamesync/engine.py` | Plan (what to change) and Applier (does it): adoption, server folders, join with "newest wins" |
 | `gamesync/conflicts.py` | Resolves `.sync-conflict-` copies: newest kept, other archived, nothing deleted |
 | `gamesync/meta.py` | Game library: ROM and save scanning, ID readers, title/cover providers, merging, Fix match |
-| `gamesync/links.py` | Shared saves between apps on one device (copy-newest bridge) |
+| `gamesync/links.py` | Shared saves between apps on one device: links come from the library's grouping (same game, same region), newest wins, converted when formats differ, every write read back and checked |
+| `gamesync/convert/` | Save converters. Each format converts to a common raw form and back; nothing is written unless the source passes its game's checks, the round trip is exact and the result passes the checks again. `n64.py` (chips, RetroArch .srm), `zelda.py` (OoT/MM slots, SoH/2Ship JSON), `ps2.py` (PS2 memory cards, Jak banks), `structs.py` (one schema reads and writes a layout) |
+| `gamesync/cleanup.py` | GameSync owns Syncthing: each device reports the folders it uses; folders no GameSync device uses are removed (files never touched) |
 | `gamesync/agent.py` | Background loop + local web server (127.0.0.1) + API used by the UI |
 | `gamesync/ui/index.html` | The whole UI: one file, no build step, no external assets |
 | `gamesync/android_main.py`, `android/` | Android app: Chaquopy runs the same Python engine; a WebView shows the same UI |
@@ -41,6 +43,11 @@ household-specific is discovered at runtime or stored in the user's own settings
    user action (or Automatic mode, which the user turns on).
 5. **Metadata must never break syncing.** Library/cover code runs in the background and catches its own errors.
 6. **Fail soft, fall back.** Every metadata/cover source is optional; offline means "use the cache".
+
+7. **Checksums gate every conversion.** A damaged source is never used, a converted save must pass
+   its game's own checksums, and every write is read back and compared. Never add a converter
+   without an exact round-trip test on synthetic data.
+8. **No games or real saves in the repository.** Tests build their own fake data.
 
 ## Conventions
 

@@ -11,6 +11,7 @@ Links are stored in the synced catalog (links.json), so a link made on one devic
 applies on every device that has those apps.
 """
 import glob
+import hashlib
 import json
 import os
 import re
@@ -18,6 +19,7 @@ import shutil
 import time
 
 from . import catalog, convert, paths
+from .convert import ps2
 
 LINKS_FILE = "links.json"
 
@@ -112,19 +114,6 @@ def _same_copy(dst, src):
     return _same(dst, src)
 
 
-def _archive(p, lk, m):
-    arch = os.path.join(paths.data_dir(), "linked", lk["id"], time.strftime("%Y%m%d-%H%M%S"), m["entry"])
-    os.makedirs(arch, exist_ok=True)
-    dst, n = os.path.join(arch, os.path.basename(p)), 1
-    while os.path.exists(dst):                   # two copies with one name (RetroArch core folders)
-        n += 1
-        dst = os.path.join(arch, f"{n}-{os.path.basename(p)}")
-    if os.path.isdir(p):
-        shutil.copytree(p, dst)
-    else:
-        shutil.copy2(p, dst)
-
-
 def _copy_over(src, dst):
     """Copy a save file, or every file of a save folder, over the other app's copy. Files only
     the other app uses (e.g. an emulator's own metadata) are kept."""
@@ -137,6 +126,8 @@ def _copy_over(src, dst):
         tmp = b + ".gamesync-tmp"
         shutil.copy2(a, tmp)
         os.replace(tmp, b)
+        if not _same(a, b):                      # read back: the copy must match byte for byte
+            raise OSError(f"{os.path.basename(b)} did not read back as copied")
 
 
 SKIP_COPY = re.compile(r"[\\/]\.st(versions|folder)[\\/]|\.sync-conflict-|~syncthing~|\.gamesync-tmp$")
@@ -172,36 +163,115 @@ def _read(p):
         return fh.read()
 
 
-def _write_converted(src, src_m, p, m, t):
-    """Write src's save into p in m's format. Returns False when it is already the same."""
-    existing = _read(p) if os.path.exists(p) else None
-    out = convert.convert(src_m["format"], _read(src), m["format"], existing)
-    if existing == out:
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+# A member with "inner" lives inside a container file (a save inside a PS2 memory card image).
+def _get(p, m):
+    data = _read(p)
+    if m.get("inner"):
+        folder, name = m["inner"].split("/", 1)
+        return ps2.Card(data).read(folder, name)
+    return data
+
+
+def _exists(p, m):
+    if not os.path.exists(p):
         return False
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p + ".gamesync-tmp", "wb") as fh:
-        fh.write(out)
-    os.replace(p + ".gamesync-tmp", p)
-    os.utime(p, (t, t))                          # same time as the save it came from
+    if m.get("inner"):
+        try:
+            folder, name = m["inner"].split("/", 1)
+            return ps2.Card(_read(p)).find(folder, name) is not None
+        except (OSError, ValueError):
+            return False
     return True
 
 
+def _member_snap(p, m, cut):
+    if not m.get("inner"):
+        return _snap(p, cut)
+    try:
+        folder, name = m["inner"].split("/", 1)
+        f = ps2.Card(_read(p)).find(folder, name)
+    except (OSError, ValueError):
+        return None
+    return (f["modified"], f["length"]) if f and 0 < f["modified"] < cut else None
+
+
+def _write_verified(p, data, t):
+    """Write a file atomically, set its time, read it back: the bytes on disk must hash the same."""
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".gamesync-tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, p)
+    os.utime(p, (t, t))                          # same time as the save it came from
+    if _sha(_read(p)) != _sha(data):
+        raise OSError(f"{os.path.basename(p)} did not read back as written")
+
+
+def _put(p, m, data, t):
+    """Write one member's save, verified. A memory card is never touched while PCSX2 runs."""
+    if m.get("inner"):
+        if paths.app_running(("pcsx2",)) is not False:
+            raise OSError("PCSX2 is running (or that cannot be checked); the memory card is updated "
+                          "after it closes")
+        folder, name = m["inner"].split("/", 1)
+        card = ps2.Card(_read(p))
+        _write_verified(p, card.write(folder, name, data), time.time())
+        if _sha(_get(p, m)) != _sha(data):
+            raise OSError("the memory card did not read back the save as written")
+        return
+    _write_verified(p, data, t)
+
+
+def _archive(p, lk, m):
+    arch = os.path.join(paths.data_dir(), "linked", lk["id"], time.strftime("%Y%m%d-%H%M%S"), m["entry"])
+    os.makedirs(arch, exist_ok=True)
+    dst, n = os.path.join(arch, os.path.basename(p)), 1
+    while os.path.exists(dst):                   # two copies with one name (RetroArch core folders)
+        n += 1
+        dst = os.path.join(arch, f"{n}-{os.path.basename(p)}")
+    if os.path.isdir(p):
+        shutil.copytree(p, dst)
+    else:
+        shutil.copy2(p, dst)
+        if _sha(_read(dst)) != _sha(_read(p)):
+            raise OSError("the archive copy did not read back the same; nothing was replaced")
+    return dst
+
+
 def _blank(p, m):
-    """True for a save with no progress in it: every byte of the save the same (0x00 or 0xFF)."""
-    if not m.get("format") or not os.path.isfile(p):
+    """True for a save with no progress in it (an empty slot or bank, erased save memory)."""
+    if not m.get("format"):
         return False
     try:
-        raw = convert.to_raw(m["format"], _read(p))
+        return convert.is_blank(m["format"], _get(p, m))
     except (convert.CannotConvert, ValueError, OSError):
         return False
-    return len(set(raw)) <= 1
+
+
+def _damaged(p, m):
+    """A save that fails its own checks never wins and is never used as a source."""
+    if not m.get("format"):
+        return False
+    try:
+        convert.check(m["format"], _get(p, m))
+        return False
+    except (convert.CannotConvert, ValueError, OSError):
+        return True
 
 
 def _is_same(p, m, src, src_m):
-    if m.get("format") != src_m.get("format"):
+    if m.get("format") or src_m.get("format"):
         try:
-            return convert.same_save(src_m["format"], _read(src), m["format"], _read(p))
-        except OSError:
+            if m.get("format") == src_m.get("format"):
+                return convert.equal(m["format"], _get(src, src_m), _get(p, m))
+            return convert.same_save(src_m["format"], _get(src, src_m), m["format"], _get(p, m))
+        except (OSError, ValueError, convert.CannotConvert):
             return False
     return _same_copy(p, src)
 
@@ -215,44 +285,64 @@ def run(entry_paths, log):
         present, missing = _members(lk, entry_paths)
         if len(present) + (len(missing) if present else 0) < 2:
             continue
-        stats = {p: _snap(p, cut) for _m, p in present}
-        # A blank save (what an app makes the first time it starts) never wins over real progress.
-        candidates = [(s[0], p, m) for (m, p) in present if (s := stats[p]) and not _blank(p, m)]
+        stats = {p + "|" + m.get("inner", ""): _member_snap(p, m, cut) if _exists(p, m) else None
+                 for m, p in present}
+        key = lambda m, p: p + "|" + m.get("inner", "")  # noqa: E731
+        # Blank saves (an app's first start) and damaged ones never win over real progress.
+        candidates = [(s[0], p, m) for (m, p) in present
+                      if (s := stats[key(m, p)]) and not _blank(p, m) and not _damaged(p, m)]
         if not candidates:
             continue
         newest_t, src, src_m = max(candidates, key=lambda c: c[0])
         old = state.get(lk["id"], {})
         changed = [m["entry"] for m, p in present
-                   if stats[p] and old.get(p) and list(stats[p]) != old.get(p)]
+                   if stats[key(m, p)] and old.get(key(m, p)) and list(stats[key(m, p)]) != old.get(key(m, p))]
         updated = []
         targets = list(present) + [(m, os.path.join(root, *m["create"].format(
             name=os.path.basename(src)).split("/"))) for m, root in missing]
         blocked = state.setdefault("_blocked", {})
         for m, p in targets:
-            if p == src or (os.path.exists(p) and _is_same(p, m, src, src_m)):
+            if (p, m.get("inner")) == (src, src_m.get("inner")):
+                continue
+            exists = _exists(p, m)
+            if exists and _is_same(p, m, src, src_m):
                 continue
             if os.path.isdir(src) != os.path.isdir(p) and os.path.exists(p):
                 continue                         # a file on one side, a folder on the other
-            converting = m.get("format") != src_m.get("format")
-            if converting and os.path.isdir(src):
+            fmt_src, fmt_dst = src_m.get("format"), m.get("format")
+            if (fmt_src or fmt_dst) and os.path.isdir(src):
                 continue
+            arch = None
             try:
-                if converting:                   # checked before anything is touched
-                    convert.convert(src_m["format"], _read(src), m["format"],
-                                    _read(p) if os.path.exists(p) else None)
-                if os.path.exists(p):
-                    _archive(p, lk, m)           # always kept, even with a bad date
-                if converting:
-                    _write_converted(src, src_m, p, m, newest_t)
+                if fmt_src or fmt_dst:
+                    # Every check runs before anything is touched: source checksums, round trip,
+                    # the new file's checksums.
+                    existing = _get(p, m) if exists else None
+                    if fmt_src == fmt_dst and not m.get("inner") and not src_m.get("inner"):
+                        out = _get(src, src_m)
+                        convert.check(fmt_dst, out)
+                    else:
+                        out = convert.convert(fmt_src, _get(src, src_m), fmt_dst, existing)
+                    if os.path.exists(p):
+                        arch = _archive(p, lk, m)    # always kept, even with a bad date
+                    _put(p, m, out, newest_t)
+                    convert.check(fmt_dst, _get(p, m))
                 else:
+                    if os.path.exists(p):
+                        arch = _archive(p, lk, m)
                     _copy_over(src, p)
             except (convert.CannotConvert, ValueError, OSError) as ex:
-                key = f"{lk['id']}:{p}"
-                if blocked.get(key) != str(ex):
-                    blocked[key] = str(ex)
+                if arch and os.path.isfile(arch):
+                    try:                             # put the archived copy back exactly
+                        _write_verified(p, _read(arch), os.path.getmtime(arch))
+                    except OSError:
+                        pass
+                k = f"{lk['id']}:{key(m, p)}"
+                if blocked.get(k) != str(ex):
+                    blocked[k] = str(ex)
                     log(f"[link] {lk['title']}: left {m['entry']}'s copy alone ({ex}).")
                 continue
-            blocked.pop(f"{lk['id']}:{p}", None)
+            blocked.pop(f"{lk['id']}:{key(m, p)}", None)
             updated.append(m["entry"])
         if updated:
             changed_any = True
@@ -261,7 +351,8 @@ def run(entry_paths, log):
             log(f"[link] {lk['title']}: copied the newest save (from {src_m['entry']}, "
                 f"{paths.utc_iso(newest_t)}) to {', '.join(updated)}.{note}")
         present, _missing = _members(lk, entry_paths)
-        state[lk["id"]] = {p: list(s) for (m, p) in present if (s := _snap(p, cut))}
+        state[lk["id"]] = {key(m, p): list(s) for (m, p) in present
+                           if _exists(p, m) and (s := _member_snap(p, m, cut))}
     if changed_any or state:
         tmp = _state_path() + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
@@ -379,20 +470,63 @@ def _port_n64_saves(root):
     return out
 
 
+JSON_SLOT = re.compile(r"file(\d)\.(sav|json)$", re.I)
+
+
+def _port_json_saves(root):
+    """Ports that keep one JSON file per slot, recognised by what is inside, not by the app."""
+    out = []
+    for n in sorted(_listdir(root)):
+        mt = JSON_SLOT.fullmatch(n)
+        if not mt:
+            continue
+        try:
+            with open(os.path.join(root, n), "rb") as fh:
+                head = fh.read(4096)
+        except OSError:
+            continue
+        if b'"2S2H_SAVE"' in head or (b'"newCycleSave"' in head):
+            out.append((n, "2ship:json", None, int(mt.group(1))))
+        elif b'"sections"' in head:
+            out.append((n, "soh:json", None, int(mt.group(1))))
+    return out
+
+
 def _specs(copy, entry, root, system=None):
-    """[(rel, format, region)] for one app's copy of a game on this device."""
+    """[(rel, format, region, slot)] for one app's copy of a game on this device."""
     system = copy.get("system") or system
     if system == "gc":
         card = _card_dir(root)
         gid = (copy.get("ids") or {}).get("gci") or ""
-        return [((card + "/" if card else "") + os.path.basename(rel), None, GCI_REGION.get(gid[3:4]))
+        return [((card + "/" if card else "") + os.path.basename(rel), None, GCI_REGION.get(gid[3:4]), None)
                 for rel in copy.get("files") or []]
     if system != "n64":
         return []
     if copy.get("port"):
-        return _port_n64_saves(root)
-    return [(rel.replace("\\", "/"), "retroarch-n64:*", _region(os.path.basename(rel)))
+        return [(r, f, g, None) for r, f, g in _port_n64_saves(root)] + _port_json_saves(root)
+    return [(rel.replace("\\", "/"), "retroarch-n64:*", _region(os.path.basename(rel)), None)
             for rel in copy.get("files") or [] if rel.lower().endswith(".srm")]
+
+
+def _codec(g):
+    """The slot converter for a game, from its N64 game code (or title)."""
+    for code in (g.get("ids") or {}).get("code") or []:
+        if code[:3] in convert.GAME_CODECS:
+            return convert.GAME_CODECS[code[:3]]
+    return convert.GAME_TITLES.get(re.sub(r"[^a-z]", "", (g.get("title") or "").lower()))
+
+
+def _put_link(links, by_id, changed, lid, title, game, members):
+    lk = {"id": lid, "title": title, "game": game, "auto": True, "created": int(time.time()),
+          "members": members}
+    cur = by_id.get(lid)
+    if cur is None:
+        links.append(lk)
+        by_id[lid] = lk
+        changed.append(title)
+    elif cur["members"] != members:
+        cur["members"] = members
+        changed.append(title)
 
 
 def from_library(games, device, entries, entry_paths, log):
@@ -420,37 +554,92 @@ def from_library(games, device, entries, entry_paths, log):
             continue
         by_region = {}
         for c in mine:
-            for rel, fmt, region in _specs(c, entries[c["entry"]], entry_paths[c["entry"]], system):
-                m = {"entry": c["entry"], "rel": rel, "format": fmt,
+            for rel, fmt, region, slot in _specs(c, entries[c["entry"]], entry_paths[c["entry"]], system):
+                m = {"entry": c["entry"], "rel": rel, "format": fmt, "slot": slot,
                      "seed": True if system == "gc" else None}
                 if m not in by_region.setdefault(region, []):
                     by_region[region].append(m)
+        # Ports' JSON saves carry no region: they join the game's only region (never a guess).
+        slotted = by_region.pop(None, [])
+        slotted = [m for m in slotted if m["slot"]]
+        if slotted and len(by_region) == 1:
+            next(iter(by_region.values())).extend(slotted)
+        codec = _codec(g)
         for region, members in by_region.items():
             if region is None or len({m["entry"] for m in members}) < 2:
                 continue                           # unknown region: never mixed with anything
-            # A RetroArch .srm holds every N64 save chip: use the chip the other apps' files are.
             chips = {m["format"].split(":")[1] for m in members
-                     if m["format"] and not m["format"].endswith(":*")}
-            uniq = []
+                     if m["format"] and m["format"].startswith(("n64:", "retroarch-n64:"))
+                     and not m["format"].endswith(":*")}
+            if codec:
+                chips = {codec[1]}
+            whole, slots = [], {}
             for m in members:
                 fmt = m["format"]
                 if fmt and fmt.endswith(":*"):
                     fmt = fmt[:-1] + next(iter(chips)) if len(chips) == 1 else None
-                uniq.append({k: v for k, v in dict(m, format=fmt).items() if v is not None})
-            if len({m.get("format") for m in uniq}) > 1 and any("format" not in m for m in uniq):
+                base = {k: v for k, v in dict(m, format=fmt, slot=None).items() if v is not None}
+                if m["slot"]:
+                    slots.setdefault(m["slot"], []).append(base)
+                else:
+                    whole.append(base)
+            title = f"{g['title']} ({region.upper()})"
+            if slots and codec:
+                # One link per save slot: a port's fileN <-> slot N inside every N64 save.
+                tag = codec[0] + ("." + region if codec[0] == "oot" else "")
+                for n, ports in sorted(slots.items()):
+                    mem = ports + [dict(w, format=f"{w['format']}|{tag}:{n}") for w in whole if w.get("format")]
+                    if len({x["entry"] for x in mem}) >= 2:
+                        _put_link(links, by_id, changed, f"auto-{g['key'][2:]}-{region}-slot{n}",
+                                  f"{title}, file {n}", g["key"], mem)
+                continue
+            if len({m.get("format") for m in whole}) > 1 and any("format" not in m for m in whole):
                 continue                           # a converted format against an unclear one
-            lid = f"auto-{g['key'][2:]}-{region}"
-            lk = {"id": lid, "title": f"{g['title']} ({region.upper()})", "game": g["key"], "auto": True,
-                  "created": int(time.time()), "members": uniq}
-            cur = by_id.get(lid)
-            if cur is None:
-                links.append(lk)
-                by_id[lid] = lk
-                changed.append(lk["title"])
-            elif cur["members"] != uniq:
-                cur["members"] = uniq
-                changed.append(lk["title"])
+            if len({m["entry"] for m in whole}) >= 2:
+                _put_link(links, by_id, changed, f"auto-{g['key'][2:]}-{region}", title, g["key"], whole)
+    _ps2_banks(entries, entry_paths, links, by_id, changed)
     if changed:
         _save(links)
         log(f"[link] Sharing saves between apps for: {', '.join(changed)}")
     return changed
+
+
+SERIAL_DIR = re.compile(r"(B[AEI][A-Z]{4}-\d{5}).*")
+
+
+def _ps2_banks(entries, entry_paths, links, by_id, changed):
+    """Jak saves: OpenGOAL's save folder is named after the PS2 game's serial and holds the same
+    bank files the game writes on a memory card. Each bank is linked with that save on any PCSX2
+    card on this device, matched by the serial."""
+    cards = []
+    for eid, e in entries.items():
+        root = entry_paths.get(eid)
+        if (e.get("meta") or {}).get("reader") == "card" and root and os.path.isdir(root):
+            for n in _listdir(root):
+                if n.lower().endswith(".ps2"):
+                    try:
+                        with open(os.path.join(root, n), "rb") as fh:
+                            saves = ps2.Card(fh.read()).saves()
+                    except (OSError, ValueError):
+                        continue
+                    cards.append((eid, n, saves))
+    if not cards:
+        return
+    for eid, root in entry_paths.items():
+        if not root or not os.path.isdir(root) or (entries.get(eid, {}).get("meta") or {}).get("reader") == "card":
+            continue
+        for d in _listdir(root):
+            mt = SERIAL_DIR.fullmatch(d)
+            game = mt and ps2.SERIAL_GAME.get(mt.group(1))
+            if not game or not os.path.isdir(os.path.join(root, d)):
+                continue
+            mine = {n for n in _listdir(os.path.join(root, d)) if re.fullmatch(r"bank\d\.bin", n)}
+            for cid, card_name, saves in cards:
+                folder = saves.get(d)
+                if folder is None:
+                    continue                       # this card has no save of the game yet
+                for bank in sorted(mine | {n for n in folder if re.fullmatch(r"bank\d\.bin", n)}):
+                    mem = [{"entry": eid, "rel": f"{d}/{bank}", "format": f"opengoal:{game}"},
+                           {"entry": cid, "rel": card_name, "inner": f"{d}/{bank}", "format": f"ps2card:{game}"}]
+                    _put_link(links, by_id, changed, f"auto-ps2-{mt.group(1)}-{bank[:-4]}",
+                              f"{d[:12]} {bank} (PCSX2 {card_name})", "ps2:" + mt.group(1), mem)

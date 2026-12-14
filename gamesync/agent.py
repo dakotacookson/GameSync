@@ -15,7 +15,7 @@ import traceback
 import urllib.request
 import webbrowser
 
-from . import catalog, conflicts, core, detect, links, meta, paths, settings as st, suggest
+from . import catalog, cleanup, conflicts, core, detect, links, meta, paths, settings as st, suggest
 from .syncthing import Syncthing, SyncthingError, Unreachable
 
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
@@ -173,6 +173,16 @@ def _scan(auto_apply=False):
         core.share_server_connection(p, s)
     except (SyncthingError, OSError) as ex:
         core.log(f"Could not share the server connection: {ex}")
+    # GameSync owns Syncthing: report the folders this device uses, then remove the ones no
+    # GameSync device uses (files are never touched).
+    try:
+        cleanup.publish(p, s.get("device_name") or "this device")
+        if s.get("remove_unused_folders", True):
+            if cleanup.run(p, core.log):
+                p = core.build_plan(s)
+                STATE.summary = _summarize(p)
+    except (SyncthingError, OSError) as ex:
+        core.log(f"Could not tidy Syncthing folders: {ex}")
     # Apps that are installed but have not saved yet are included: they get the user's saves
     # ahead of time, so the progress is there the first time they start.
     found = [r for r in p["results"] if r["id"] != "_catalog" and r["detect"].get("path")

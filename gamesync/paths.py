@@ -84,7 +84,7 @@ def same_path(a, b):
 def inside(child, parent):
     """True when child is a folder strictly inside parent."""
     c, p = canonical(child), canonical(parent)
-    return bool(c and p) and c != p and c.startswith(p.rstrip("\/") + os.sep)
+    return bool(c and p) and c != p and c.startswith(p.rstrip("\\/") + os.sep)
 
 
 def data_dir():
@@ -170,3 +170,31 @@ def newest_mtime(folder, limit=20000):
             elif m > newest:
                 newest = m
     return newest, future
+
+
+def app_running(names):
+    """True if a program whose name starts with one of `names` is running, False if not, None
+    when this device cannot tell (then callers must assume it is running)."""
+    names = tuple(n.lower() for n in names)
+    try:
+        if os.name == "nt":
+            import subprocess
+            out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
+                                 timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            procs = [ln.split('","')[0].strip('"').lower() for ln in out.splitlines() if ln]
+            if not procs:
+                return None
+        else:
+            procs = []
+            for pid in os.listdir("/proc"):
+                if pid.isdigit():
+                    try:
+                        with open(f"/proc/{pid}/comm") as fh:
+                            procs.append(fh.read().strip().lower())
+                    except OSError:
+                        continue
+            if len(procs) < 5:                       # Android hides other apps' processes
+                return None
+    except (OSError, ValueError):
+        return None
+    return any(p.startswith(names) for p in procs)

@@ -46,12 +46,26 @@ class Formats(unittest.TestCase):
         self.assertEqual(out[0x800:0x805], b"MYPAK")
         self.assertTrue(convert.same_save("n64:flash", chip, "retroarch-n64:flash", out))
 
-    def test_unchecked_formats_are_refused(self):
+    def test_unknown_formats_are_refused(self):
         with self.assertRaises(convert.CannotConvert):
-            convert.convert("n64:eeprom", b"\0" * 512, "retroarch-n64:eeprom", None)
+            convert.convert("n64:flash", flash(b"x"), "someemu:flash", None)
+
+    def test_eeprom_512_bytes_goes_into_a_2k_srm_area_and_back(self):
+        port = bytes(range(256)) * 2
+        srm = convert.convert("n64:eeprom", port, "retroarch-n64:eeprom", None)
+        self.assertEqual(srm[:512], port)
+        self.assertEqual(convert.convert("retroarch-n64:eeprom", srm, "n64:eeprom", port), port)
+
+    def test_fresh_srm_is_formatted_like_mupen(self):
+        srm = n64.fresh_srm()
+        self.assertEqual(len(srm), n64.SRM_SIZE)
+        self.assertEqual(set(srm[:0x800]), {0xFF})
+        pak = srm[0x800:0x8800]
+        self.assertEqual(pak[32:64], pak[96:128])            # ID block and its backups
+        self.assertEqual(pak[256:512], pak[512:768])         # index table and its backup
 
     def test_wrong_size_is_refused(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(convert.CannotConvert):
             convert.convert("n64:flash", b"\0" * 100, "retroarch-n64:flash", None)
 
 

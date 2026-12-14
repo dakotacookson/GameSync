@@ -1,58 +1,135 @@
 """Save converters: one game's save stored in different formats by different apps.
 
-Every format converts to and from the game's raw save (for N64 games, the contents of the
-cartridge's save chip). A link between two apps with different formats copies the newest
-save across through the raw save. GameSync only writes a converted save when converting it
-back gives exactly what it started from, so a converter can never quietly lose progress.
+Every format converts to and from a common "raw" form of the save. A link between two apps with
+different formats copies the newest save across through it. Nothing is written unless:
+  * the source passes its game's own checks (slot checksums, Jak bank checksum, card ECC),
+  * converting the source back gives exactly the source (nothing would be lost on the way),
+  * the new file passes the same checks and reads back as the same save.
 
-Formats are named "<kind>" or "<kind>:<part>", e.g. "n64:flash" (a plain flash-chip file, as
-Zelda64Recompiled keeps) or "retroarch-n64:flash" (the flash part of a RetroArch .srm).
+Format names:
+  n64:<chip>                       a plain save-chip file (eeprom, sram, flash)
+  retroarch-n64:<chip>             that chip inside a RetroArch Mupen64Plus .srm
+  <chip format>|oot.<region>:<n>   Ocarina of Time slot n inside an SRAM format
+  <chip format>|mm:<n>             Majora's Mask file n inside a flash format
+  soh:json / 2ship:json            one Ship of Harkinian / 2 Ship 2 Harkinian save file
+  opengoal:<game> / ps2card:<game> one Jak save bank (OpenGOAL file / PCSX2 card file)
 """
-from . import n64
+from . import n64, ps2, zelda
 
-FORMATS = {}
-FORMATS.update(n64.FORMATS)
+
+# Games with a slot converter: N64 game code (first three letters) or title -> (codec, save chip).
+GAME_CODECS = {"CZL": ("oot", "sram"), "NZS": ("mm", "flash")}
+GAME_TITLES = {"thelegendofzeldaocarinaoftime": ("oot", "sram"), "legendofzeldaocarinaoftime": ("oot", "sram"),
+               "thelegendofzeldamajorasmask": ("mm", "flash"), "legendofzeldamajorasmask": ("mm", "flash")}
 
 
 class CannotConvert(Exception):
     """The save cannot be converted safely; the link leaves it alone."""
 
 
+def _base(name):
+    f = n64.FORMATS.get(name)
+    if f:
+        return f
+    if name == "soh:json":
+        return {"to_raw": zelda.soh_raw, "from_raw": zelda.soh_with, "equal": zelda.json_equal}
+    if name == "2ship:json":
+        return {"to_raw": zelda.ship_raw, "from_raw": zelda.ship_with, "equal": zelda.json_equal}
+    kind, _, game = name.partition(":")
+    if kind in ("opengoal", "ps2card") and game in ps2.BANK_SIZE:
+        if kind == "opengoal":
+            return {"to_raw": lambda d: ps2.bank_raw(d, game),
+                    "from_raw": lambda raw, ex=None: raw,
+                    "check": lambda d: ps2.bank_state(d, game)}
+        return {"to_raw": lambda d: ps2.bank_raw(d, game),
+                "from_raw": lambda raw, ex=None: ps2.bank_for_card(raw, game, ex),
+                "check": lambda d: ps2.bank_state(d, game)}
+    raise CannotConvert(f"no converter for the {name} format")
+
+
 def _fmt(name):
-    f = FORMATS.get(name)
-    if not f:
-        raise CannotConvert(f"no converter for the {name} format")
-    if not f.get("verified"):
-        raise CannotConvert(f"the {name} converter has not been checked against real saves yet")
-    return f
+    """{to_raw, from_raw, check, equal} for a format name, composing chip + game slot formats."""
+    container, sep, codec = name.partition("|")
+    outer = _base(container)
+    if not sep:
+        return outer
+    game, _, slot = codec.partition(":")
+    slot = int(slot)
+    game, _, region = game.partition(".")
+    if game == "oot":
+        get, put, check = (lambda chip: zelda.oot_raw_from_chip(chip, slot, region),
+                           lambda chip, raw: zelda.oot_chip_with(chip, slot, raw, region), zelda.oot_check)
+    elif game == "mm":
+        get, put, check = (lambda chip: zelda.mm_raw_from_chip(chip, slot),
+                           lambda chip, raw: zelda.mm_chip_with(chip, slot, raw), zelda.mm_check)
+    else:
+        raise CannotConvert(f"no converter for {game} saves")
+
+    def to_raw(data):
+        return get(outer["to_raw"](data))
+
+    def from_raw(raw, existing=None):
+        chip = outer["to_raw"](existing) if existing is not None else None
+        return outer["from_raw"](put(chip, raw), existing)
+
+    return {"to_raw": to_raw, "from_raw": from_raw, "check": lambda d: check(outer["to_raw"](d))}
 
 
 def to_raw(fmt, data):
-    return _fmt(fmt)["to_raw"](data)
+    try:
+        return _fmt(fmt)["to_raw"](data)
+    except (KeyError, IndexError, TypeError, AttributeError) as ex:
+        raise CannotConvert(f"the {fmt} save could not be read ({ex})")
 
 
 def from_raw(fmt, raw, existing=None):
-    """The file for `fmt` holding `raw`; `existing` is the app's current file, whose other
-    parts (e.g. a RetroArch .srm's controller pak) are kept."""
-    return _fmt(fmt)["from_raw"](raw, existing)
+    try:
+        return _fmt(fmt)["from_raw"](raw, existing)
+    except (KeyError, IndexError, TypeError, AttributeError) as ex:
+        raise CannotConvert(f"a {fmt} save could not be made ({ex})")
+
+
+def check(fmt, data):
+    """Raise unless the save passes its game's own checks (checksums, ECC)."""
+    f = _fmt(fmt)
+    if f.get("check"):
+        f["check"](data)
+    else:
+        f["to_raw"](data)                        # reading it is the check (sizes, slot checksums)
+
+
+def equal(fmt, a, b):
+    f = _fmt(fmt)
+    return f["equal"](a, b) if f.get("equal") else a == b
+
+
+def is_blank(fmt, data):
+    """True when the save has no progress: an empty slot or bank, or erased save memory."""
+    raw = to_raw(fmt, data)
+    return not raw or len(set(raw)) <= 1
 
 
 def convert(src_fmt, src, dst_fmt, dst_existing=None):
-    """`src` (in src_fmt) as a dst_fmt file. Raises CannotConvert unless both directions are exact."""
-    raw = to_raw(src_fmt, src)
-    if from_raw(src_fmt, raw, src) != src:
-        raise CannotConvert(f"the {src_fmt} save does not convert back to itself")
-    out = from_raw(dst_fmt, raw, dst_existing)
-    if to_raw(dst_fmt, out) != raw:
-        raise CannotConvert(f"the converted {dst_fmt} save does not read back the same")
-    return out
+    """`src` (in src_fmt) as a dst_fmt file. Raises CannotConvert unless every check passes."""
+    try:
+        check(src_fmt, src)
+        raw = to_raw(src_fmt, src)
+        if not equal(src_fmt, from_raw(src_fmt, raw, src), src):
+            raise CannotConvert(f"the {src_fmt} save does not convert back to itself")
+        out = from_raw(dst_fmt, raw, dst_existing)
+        check(dst_fmt, out)
+        if to_raw(dst_fmt, out) != raw:
+            raise CannotConvert(f"the converted {dst_fmt} save does not read back the same")
+        return out
+    except ValueError as ex:
+        raise CannotConvert(str(ex))
 
 
 def same_save(a_fmt, a, b_fmt, b):
     """True when two files in (maybe different) formats hold the same save."""
-    if a_fmt == b_fmt:
-        return a == b
     try:
+        if a_fmt == b_fmt:
+            return equal(a_fmt, a, b)
         return to_raw(a_fmt, a) == to_raw(b_fmt, b)
     except (CannotConvert, ValueError):
         return False

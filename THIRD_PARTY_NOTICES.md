@@ -37,3 +37,19 @@ SOFTWARE.
   [SteamGridDB](https://www.steamgriddb.com): cover art, looked up on demand and cached for 30 days.
 
 Cover art and titles belong to their respective owners. GameSync only displays them to the user on their own devices.
+
+## Save converters (`gamesync/convert/`)
+
+GameSync's converters are its own code. They follow save layouts and algorithms documented by
+these projects, which we thank:
+
+- **mymc** by Ross Ridge, public domain: PS2 memory card layout and its error-correcting code
+  (`ps2.py`). https://github.com/ps2dev/mymc
+- **mm-2ship-save-importer** by linkzenic, CC0 1.0: the Majora's Mask save layout and how
+  2 Ship 2 Harkinian's JSON maps onto it (`zelda.py`). https://github.com/linkzenic/mm-2ship-save-importer
+- **ZeldaSaveTool** by xoascf, OSL-3.0: used as a reference for the Ocarina of Time save layout
+  and the Ship of Harkinian JSON keys; no code was copied. https://github.com/xoascf/ZeldaSaveTool
+- **OpenGOAL (jak-project)**, ISC: the Jak save bank layout and checksum (`ps2.py`).
+  https://github.com/open-goal/jak-project
+- **mupen64plus-libretro-nx**: the RetroArch N64 `.srm` layout and how a fresh one is
+  formatted (`n64.py`); used as a reference only. https://github.com/libretro/mupen64plus-libretro-nx
