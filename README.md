@@ -20,6 +20,14 @@ never create folders, pick folder IDs or remember which emulator a device uses.
   that are newer. Times are compared in UTC; a device with a wrong clock is corrected for.
 - **Nothing is lost.** A zip backup is made before any folder changes, file versioning is on everywhere,
   and conflict copies are archived (restorable from the app), never deleted.
+- **Your whole game library.** Every game across your devices (ROMs in your game folders, saves,
+  PC ports) with official titles, IDs read from the files and box art. Copies of the same game on
+  different systems or apps are merged: Banjo-Kazooie as an N64 ROM, a RetroArch save and the PC
+  recompilation is one game. Wrong match? "Fix match" searches again or lets you type it in; the fix
+  syncs to every device.
+- **Shared saves.** When two apps use the same save format (Dusk and Dolphin both write
+  `01-GZ2E-gczelda2.gci`), one click keeps a single save for both: the newest copy wins and the
+  replaced copy is archived.
 - **Add anything it misses.** Pick a folder in the app; GameSync turns it into a rule that works on every
   device and shares it through the server.
 
@@ -45,6 +53,13 @@ python -m unittest discover -s tests
 ```
 
 Python 3.10+ with only the standard library.
+
+## Data sources
+
+Titles and covers come from [GameTDB](https://www.gametdb.com) and
+[libretro-thumbnails](https://github.com/libretro-thumbnails). Switch title IDs come from
+[blawar/titledb](https://github.com/blawar/titledb) (MIT), packed into
+`gamesync/data/switch_titles.json.gz` by `tools/build_switch_titles.py`.
 
 ## Releases
 

@@ -79,15 +79,19 @@ def load_builtin():
     return data.get("entries", []), data.get("families", [])
 
 
+# Other shared data kept in the synced catalog folder; never read as catalog entries.
+RESERVED_FILES = {SITE_FILE, "meta_overrides.json", "links.json"}
+
+
 def load_custom():
     entries, families = [], []
     d = catalog_dir()
     for f in sorted(os.listdir(d)):
-        if not f.endswith(".json") or f == SITE_FILE or ".sync-conflict-" in f:
+        if not f.endswith(".json") or f in RESERVED_FILES or ".sync-conflict-" in f:
             continue
         e = _read_json(os.path.join(d, f), None)
-        if not isinstance(e, dict):
-            continue
+        if not isinstance(e, dict) or not (e.get("id") or e.get("family")):
+            continue                     # not a catalog entry (data from a newer version?)
         if "family" in e:
             families.append(e)
         else:

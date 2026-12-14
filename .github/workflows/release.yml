@@ -48,6 +48,7 @@ jobs:
           python -m PyInstaller --noconfirm --onefile --windowed --name GameSync \
             --add-data "gamesync/ui;gamesync/ui" \
             --add-data "gamesync/builtin_catalog.json;gamesync" \
+            --add-data "gamesync/data;gamesync/data" \
             gamesync_app.py
           mv dist/GameSync.exe "dist/GameSync-$VERSION-windows.exe"
       - name: Check the exe starts

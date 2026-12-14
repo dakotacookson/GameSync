@@ -117,6 +117,29 @@ main{flex:1;overflow:auto}
 .search input{width:100%;padding:10px 12px 10px 38px;border-radius:11px;border:1px solid var(--line2);background:var(--card);outline:none}
 .search input:focus{border-color:var(--accent)}
 .search svg{position:absolute;left:12px;top:11px;width:17px;height:17px;color:var(--faint)}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:16px}
+.lg{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;transition:transform .12s,border-color .12s;display:flex;flex-direction:column}
+.lg:hover{transform:translateY(-2px);border-color:var(--line2)}
+.cov{aspect-ratio:3/4;background:#151824;display:grid;place-items:center;position:relative;overflow:hidden}
+.cov img{width:100%;height:100%;object-fit:cover;display:block}
+.cov .ph{font-size:30px;font-weight:750;color:#fff;letter-spacing:.5px;text-align:center;padding:10px;width:100%;height:100%;display:grid;place-items:center}
+.cov .badge{position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap}
+.cov .badge span{background:rgba(10,12,18,.82);backdrop-filter:blur(4px);color:#fff;font-size:10.5px;font-weight:650;padding:2px 7px;border-radius:7px}
+.lg .body{padding:10px 12px 12px}
+.lg h4{margin:0 0 4px;font-size:13.5px;font-weight:620;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lg .m{font-size:11.5px;color:var(--faint)}
+.gd{display:grid;grid-template-columns:200px 1fr;gap:22px}
+.gd .cov{border-radius:12px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13px;margin:12px 0}
+.kv dt{color:var(--faint)}
+.kv dd{margin:0}
+.copy{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.copy .k{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:#232835;color:var(--muted);flex:none;margin-top:2px}
+.copy .k.save{background:var(--ok-bg);color:var(--ok)}
+.copy .k.rom{background:var(--info-bg);color:var(--info)}
+.res{display:flex;gap:10px;align-items:center;padding:8px;border-radius:10px;cursor:pointer}
+.res:hover{background:var(--card2)}
+.res img,.res .noimg{width:40px;height:52px;object-fit:cover;border-radius:6px;background:#151824;flex:none}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{padding:6px 12px;border-radius:20px;border:1px solid var(--line2);background:transparent;cursor:pointer;color:var(--muted);font-weight:550;font-size:13px}
 .chip.on{background:var(--accent-bg);border-color:transparent;color:#fff}
@@ -204,6 +227,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
   </div>
   <nav class="nav">
     <a data-view="overview"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Overview<span class="count" id="navCount" hidden></span></a>
+    <a data-view="library"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="16" rx="1.5"/><path d="m17 5.5 3.5-1 3 14-3.5 1Z" transform="translate(-2.5 0)"/></svg>Library</a>
     <a data-view="games"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h4M8 9v4"/><path d="M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.6 5.8A3 3 0 0 0 5 17.7c1 0 1.9-.5 2.4-1.3L8.5 15h7l1.1 1.4c.5.8 1.4 1.3 2.4 1.3a3 3 0 0 0 2.9-3.3l-.6-5.8a4 4 0 0 0-4-3.6Z"/></svg>Games &amp; systems</a>
     <a data-view="add"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add a game</a>
     <a data-view="activity"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Activity</a>
@@ -232,6 +256,19 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
         <label class="switch"><input type="checkbox" id="ovAuto"><span></span></label>
       </div>
     </div>
+  </section>
+
+  <!-- LIBRARY -->
+  <section class="view" id="view-library">
+    <div class="head"><div class="grow"><h1>Library</h1><p id="libSub">Every game on your devices: ROMs, saves and PC ports, with copies of the same game merged.</p></div>
+      <button class="btn" id="btnLibRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 0 1-15.5 6.2"/><path d="M3 12A9 9 0 0 1 18.5 5.8"/><path d="M18 2v4h-4"/><path d="M6 22v-4h4"/></svg>Refresh</button>
+    </div>
+    <div class="toolbar">
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="lq" placeholder="Search your games"></div>
+      <select class="t" id="lsort" style="width:170px"><option value="title">A to Z</option><option value="played">Recently played</option><option value="copies">Most copies</option></select>
+    </div>
+    <div class="chips" id="lchips" style="margin:-4px 0 16px"></div>
+    <div class="lib" id="libGrid"></div>
   </section>
 
   <!-- GAMES -->
@@ -300,6 +337,11 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
       <div id="rootsList"></div>
       <button class="btn" id="btnAddRoot" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add a folder</button>
     </div>
+    <div class="card">
+      <h2>Game library folders</h2><p class="sub">Folders that hold your ROMs and game files, with one folder per system (N64, GC, PS2, Switch…). GameSync reads them to list every game you own, find each game's ID and cover, and work out which system a save belongs to. Network folders work too, such as <span class="mono">\\nas\Roms</span>. Nothing in them is changed.</p>
+      <div id="romList"></div>
+      <div class="row" style="margin-top:10px"><input class="t" id="romPath" placeholder="Paste a folder path" style="max-width:420px"><button class="btn" id="btnRomAdd">Add</button><button class="btn" id="btnRomPick">Choose…</button></div>
+    </div>
     <div class="card" id="winCard">
       <h2>Windows</h2>
       <div class="setting"><div class="grow"><b>Start with Windows</b><span>Keep saves syncing in the background from the moment you sign in.</span></div><label class="switch"><input type="checkbox" id="sStart"><span></span></label></div>
@@ -366,6 +408,7 @@ function go(v) {
   if (v === "activity") loadLog();
   if (v === "add") { renderAdd(); loadSuggestions(false); }
   if (v === "settings" && S) renderSettings(true);
+  if (v === "library") { if (LIB) renderLibrary(); loadLibrary(); }
   render();
 }
 document.querySelectorAll(".nav a").forEach(a => a.onclick = () => go(a.dataset.view));
@@ -630,6 +673,140 @@ async function loadLog() { const r = await api("/api/log"); const b = $("#logBox
 $("#btnLog").onclick = loadLog;
 async function restore(i) { if (!confirm("Put the archived copy back? The current file is archived first, so nothing is lost.")) return; try { await api("/api/conflicts/restore", {index: i}); toast("Restored", "ok"); refresh(); } catch (e) { toast(e.message, "bad"); } }
 
+/* ---------------- library ---------------- */
+let LIB = null, libSys = "all", libQ = "", libSort = "title", libGames = {};
+const SYS_LABEL = {nes: "NES", snes: "SNES", n64: "N64", gb: "Game Boy", gbc: "GBC", gba: "GBA", nds: "DS", "3ds": "3DS", gc: "GameCube", wii: "Wii", wiiu: "Wii U", switch: "Switch", switch2: "Switch 2", psx: "PS1", ps2: "PS2", ps3: "PS3", ps4: "PS4", psp: "PSP", vita: "Vita", xbox360: "Xbox 360", pc: "PC", scummvm: "ScummVM"};
+const sysName = s => SYS_LABEL[s] || s || "Unknown";
+const coverSrc = u => "/api/cover?u=" + encodeURIComponent(u);
+function placeholder(title) {
+  let h = 0; for (const c of title) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const c = PALETTE[h % PALETTE.length];
+  const words = title.split(/[\s:,\-]+/).filter(w => /[A-Za-z0-9]/.test(w) && !/^(the|of|a|and)$/i.test(w));
+  return `<div class="ph" style="background:linear-gradient(160deg,${c},${c}55)">${esc(words.slice(0, 2).map(w => w[0]).join("").toUpperCase())}</div>`;
+}
+function coverHtml(g) {
+  const ph = placeholder(g.title || "?");
+  return g.cover ? `<img loading="lazy" src="${coverSrc(g.cover)}" alt="" onerror="this.outerHTML=this.dataset.ph" data-ph='${ph.replace(/'/g, "&#39;")}'>` : ph;
+}
+async function loadLibrary() {
+  try { LIB = await api("/api/library"); } catch (e) { return; }
+  libGames = {}; (LIB.games || []).forEach(g => libGames[g.key] = g);
+  if (view === "library") renderLibrary();
+  if (LIB.running || !LIB.games) setTimeout(() => view === "library" && loadLibrary(), 1500);
+}
+function renderLibrary() {
+  const games = LIB?.games;
+  if (!games) { $("#libGrid").innerHTML = `<div class="empty" style="grid-column:1/-1">${LIB?.running ? "Building your library…" : LIB?.error ? esc(LIB.error) : "Your library appears after the first scan."}</div>`; $("#lchips").innerHTML = ""; return; }
+  const counts = {};
+  games.forEach(g => (g.systems.length ? g.systems : ["?"]).forEach(s => counts[s] = (counts[s] || 0) + 1));
+  const order = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  $("#lchips").innerHTML = [`<button class="chip ${libSys === "all" ? "on" : ""}" data-s="all">All<b>${games.length}</b></button>`,
+    `<button class="chip ${libSys === "linkable" ? "on" : ""}" data-s="linkable">Can share saves<b>${games.filter(g => g.links.length && !g.linked.length).length}</b></button>`,
+    `<button class="chip ${libSys === "unmatched" ? "on" : ""}" data-s="unmatched">Not matched<b>${games.filter(g => !g.matched).length}</b></button>`,
+    ...order.map(s => `<button class="chip ${libSys === s ? "on" : ""}" data-s="${esc(s)}">${esc(s === "?" ? "Unknown system" : sysName(s))}<b>${counts[s]}</b></button>`)].join("");
+  document.querySelectorAll("#lchips .chip").forEach(c => c.onclick = () => { libSys = c.dataset.s; renderLibrary(); });
+  let list = games.filter(g => {
+    if (libSys === "linkable" && !(g.links.length && !g.linked.length)) return false;
+    if (libSys === "unmatched" && g.matched) return false;
+    if (!["all", "linkable", "unmatched"].includes(libSys) && !(libSys === "?" ? !g.systems.length : g.systems.includes(libSys))) return false;
+    if (libQ && !(g.title + " " + g.systems.map(sysName).join(" ") + " " + Object.values(g.ids).flat().join(" ")).toLowerCase().includes(libQ)) return false;
+    return true;
+  });
+  list.sort(libSort === "played" ? (a, b) => (b.last_played || 0) - (a.last_played || 0)
+    : libSort === "copies" ? (a, b) => b.copies.length - a.copies.length || a.title.localeCompare(b.title)
+    : (a, b) => a.title.localeCompare(b.title));
+  const saves = games.filter(g => g.copies.some(c => c.kind === "save")).length;
+  $("#libSub").textContent = `${games.length} games · ${saves} with saves · ${games.filter(g => g.cover).length} with covers` + (LIB.running ? " · updating…" : "");
+  $("#libGrid").innerHTML = list.length ? list.map(g => {
+    const nSaves = g.copies.filter(c => c.kind === "save").length;
+    const badges = [...g.systems.slice(0, 2).map(sysName), g.linked.length ? "Linked" : g.links.length ? "Can share" : ""].filter(Boolean);
+    return `<div class="lg" onclick="gameDetails('${esc(js(g.key))}')">
+      <div class="cov">${coverHtml(g)}<div class="badge">${badges.map(b => `<span>${esc(b)}</span>`).join("")}</div></div>
+      <div class="body"><h4>${esc(g.title)}</h4><div class="m">${nSaves ? `${nSaves} save${nSaves > 1 ? "s" : ""}` : "No saves yet"}${g.last_played ? " · " + ago(g.last_played) : ""}${!g.matched ? " · not matched" : ""}</div></div></div>`;
+  }).join("") : `<div class="empty" style="grid-column:1/-1">No games match.</div>`;
+}
+$("#lq").oninput = e => { libQ = e.target.value.toLowerCase().trim(); renderLibrary(); };
+$("#lsort").onchange = e => { libSort = e.target.value; renderLibrary(); };
+$("#btnLibRefresh").onclick = async () => { await api("/api/library/refresh", {}); toast("Updating your library…"); setTimeout(loadLibrary, 800); };
+
+const KIND = {rom: "ROM", save: "SAVE", port: "PC PORT"};
+function gameDetails(key) {
+  const g = libGames[key]; if (!g) return;
+  const ids = Object.entries(g.ids).map(([k, v]) => `<dt>${esc({switch: "Switch title ID", "3ds": "3DS title ID", disc: "Disc ID", gci: "Save ID", serial: "Serial", code: "Game code", xbox: "Xbox title ID"}[k] || k)}</dt><dd class="mono">${esc(v.join(", "))}</dd>`).join("");
+  const copies = g.copies.map(c => {
+    const k = c.port ? "port" : c.kind;
+    const where = c.kind === "rom" ? c.path : (c.files || []).join(", ") || "the whole save folder";
+    return `<div class="copy"><span class="k ${c.kind}">${KIND[k]}</span><div class="grow" style="min-width:0">
+      <div style="font-weight:600">${esc(c.kind === "rom" ? sysName(c.system) + " game file" : c.app)}${c.system && c.kind !== "rom" ? ` <span class="faint">· ${esc(sysName(c.system))}</span>` : ""}</div>
+      <div class="faint ell mono" title="${esc(where)}">${esc(where)}</div>
+      <div class="faint" style="font-size:12px">${esc(c.device || "")}${c.newest ? " · last saved " + esc(when(c.newest)) : ""}${c.fixed ? " · fixed by you" : ""}</div></div>
+      <button class="btn small ghost" onclick="fixMatch('${esc(js(g.key))}', ['${esc(js(c.key))}'])">Fix</button></div>`;
+  }).join("");
+  const linked = g.linked.map(l => `<div class="sugg"><span style="color:var(--ok)">${ICON.check}</span><div class="grow"><b>Saves shared</b><div class="faint" style="font-size:12.5px">${l.members.map(m => esc(m.entry) + ": " + esc(m.rel)).join("<br>")}</div></div><button class="btn small ghost" onclick="unlink('${esc(l.id)}')">Stop sharing</button></div>`).join("");
+  const cands = g.linked.length ? "" : g.links.map((l, i) => `<div class="sugg"><span style="color:var(--accent2)">${ICON.sync}</span><div class="grow"><b>These apps use the same save file</b><div class="faint" style="font-size:12.5px">${l.members.map(m => esc(m.entry) + ": " + esc(m.rel)).join("<br>")}</div></div><button class="btn small primary" onclick="linkSaves('${esc(js(g.key))}', ${i})">Share this save</button></div>`).join("");
+  modal(`<div class="gd"><div class="cov">${coverHtml(g)}</div><div style="min-width:0">
+      <h2 style="margin:0 0 6px;font-size:20px">${esc(g.title)}</h2>
+      <div class="meta">${g.systems.map(s => `<span class="tag">${esc(sysName(s))}</span>`).join("")}${g.matched ? "" : '<span class="pill warn">Not matched</span>'}${g.fixed ? '<span class="tag">Fixed by you</span>' : ""}</div>
+      <dl class="kv">${ids}${g.last_played ? `<dt>Last played</dt><dd>${esc(when(g.last_played))}</dd>` : ""}<dt>On</dt><dd>${esc(g.devices.join(", "))}</dd></dl>
+      ${linked}${cands}
+      ${cands ? `<p class="faint" style="font-size:12.5px;margin:6px 0 0">Sharing keeps one save for these apps: whenever one changes, the newest copy is copied to the others on this device (the replaced copy is archived first). Only share saves you know are the same format.</p>` : ""}
+    </div></div>
+    <h3 style="margin:18px 0 0;font-size:14px">Copies</h3>${copies}
+    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn" onclick="fixMatch('${esc(js(g.key))}')">Fix match</button><button class="btn primary" onclick="closeModal()">Done</button></div>`);
+}
+async function linkSaves(key, i) {
+  const g = libGames[key], l = g.links[i];
+  if (!confirm(`Share one save for ${g.title} between ${l.members.map(m => m.entry).join(" and ")}?\n\nThe newest copy is used and the others are archived first.`)) return;
+  try { await api("/api/link", {title: g.title, game: g.key, members: l.members}); toast("Save shared", "ok"); closeModal(); setTimeout(loadLibrary, 600); }
+  catch (e) { toast(e.message, "bad"); }
+}
+async function unlink(id) {
+  if (!confirm("Stop sharing this save? Each app keeps its current copy.")) return;
+  try { await api("/api/unlink", {id}); toast("No longer shared", "ok"); closeModal(); setTimeout(loadLibrary, 600); } catch (e) { toast(e.message, "bad"); }
+}
+
+function fixMatch(key, keys) {
+  const g = libGames[key]; if (!g) return;
+  keys = keys || g.copies.map(c => c.key);
+  const one = keys.length === 1 ? g.copies.find(c => c.key === keys[0]) : null;
+  const sys = (one && one.system) || g.systems[0] || "";
+  const opts = `<option value="">Any system</option>` + Object.entries(SYS_LABEL).map(([k, v]) => `<option value="${k}" ${k === sys ? "selected" : ""}>${v}</option>`).join("");
+  window._fix = {key, keys};
+  modal(`<h2 style="margin:0 0 4px">Fix match</h2><p class="sub">${one ? "Fixing one copy: " + esc(one.app || sysName(one.system)) : "Fixing every copy of " + esc(g.title)}. Your fix syncs to your other devices and is never overwritten by later scans.</p>
+    <div class="two"><div><label class="f">Search words</label><input class="t" id="fxQ" value="${esc(g.title)}"></div>
+    <div><label class="f">System</label><select class="t" id="fxSys">${opts}</select></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" id="fxGo">Search</button><span class="faint" id="fxN"></span></div>
+    <div id="fxRes" style="max-height:300px;overflow:auto;margin-top:10px"></div>
+    <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">Enter it yourself</summary>
+      <div class="two" style="margin-top:10px"><div><label class="f">Title</label><input class="t" id="fxTitle" value="${esc(g.title)}"></div>
+      <div><label class="f">Game ID (optional)</label><input class="t" id="fxId" placeholder="e.g. GZ2E01, 0100152000022000, BCUS98124"></div></div>
+      <label class="f" style="margin-top:10px">Cover image (web address or a file on this device)</label><input class="t" id="fxCover" value="${esc(g.cover || "")}">
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="fxSave">Save</button></div>
+    </details>
+    <div class="row" style="margin-top:16px"><button class="btn ghost" id="fxHide">Not a game</button>${g.fixed ? '<button class="btn ghost" id="fxReset">Undo my fixes</button>' : ""}<span class="grow"></span><button class="btn" onclick="gameDetails('${esc(js(key))}')">Back</button></div>`);
+  const search = async () => {
+    $("#fxRes").innerHTML = `<div class="faint">Searching…</div>`;
+    try {
+      const r = await api("/api/meta/search", {q: $("#fxQ").value, system: $("#fxSys").value});
+      window._fxRes = r.results;
+      $("#fxN").textContent = r.results.length ? `${r.results.length} found` : "";
+      $("#fxRes").innerHTML = r.results.length ? r.results.map((x, i) => `<div class="res" onclick="useResult(${i})">${x.cover ? `<img src="${coverSrc(x.cover)}" onerror="this.className='noimg';this.removeAttribute('src')">` : '<div class="noimg"></div>'}
+        <div class="grow"><b>${esc(x.title)}</b><div class="faint" style="font-size:12px">${esc(x.system_label || "")}${x.id ? " · " + esc(x.id) : ""}</div></div><span class="btn small">Use this</span></div>`).join("")
+        : `<div class="faint">Nothing found. Try fewer or different words, another system, or enter it yourself below.</div>`;
+    } catch (e) { $("#fxRes").innerHTML = `<div class="faint">${esc(e.message)}</div>`; }
+  };
+  $("#fxGo").onclick = search; $("#fxQ").onkeydown = e => { if (e.key === "Enter") search(); };
+  $("#fxSave").onclick = () => saveFix({title: $("#fxTitle").value.trim(), id: $("#fxId").value.trim(), system: $("#fxSys").value, cover: $("#fxCover").value.trim()});
+  $("#fxHide").onclick = () => saveFix({hidden: true});
+  if ($("#fxReset")) $("#fxReset").onclick = async () => { await api("/api/meta/reset", {keys}); toast("Back to the automatic match", "ok"); closeModal(); setTimeout(loadLibrary, 900); };
+  search();
+}
+function useResult(i) { const x = window._fxRes[i]; saveFix({title: x.title, id: x.id, system: x.system, cover: x.cover}); }
+async function saveFix(fix) {
+  try { await api("/api/meta/fix", Object.assign({keys: window._fix.keys}, fix)); toast(fix.hidden ? "Hidden from your library" : "Match saved", "ok"); closeModal(); setTimeout(loadLibrary, 900); }
+  catch (e) { toast(e.message, "bad"); }
+}
+
 /* ---------------- settings ---------------- */
 function renderSettings(full) {
   if (!S) return;
@@ -649,6 +826,7 @@ function renderSettings(full) {
   $("#sName").value = s.device_name || ""; $("#sAuto").checked = !!s.auto_apply; $("#sConf").checked = s.auto_resolve_conflicts !== false;
   const mins = Math.round((s.interval_s || 300) / 60); $("#sInt").value = [2, 5, 15, 30, 60].includes(mins) ? mins : 5;
   renderRoots();
+  renderRoms();
 }
 function renderRoots() {
   const roots = S.settings.library_roots || [];
@@ -660,6 +838,14 @@ $("#sAuto").onchange = e => saveSetting({auto_apply: e.target.checked}, e.target
 $("#sConf").onchange = e => saveSetting({auto_resolve_conflicts: e.target.checked}, "Saved");
 $("#sInt").onchange = e => saveSetting({interval_min: +e.target.value}, "Saved");
 $("#btnAddRoot").onclick = async () => { const r = await api("/api/pick-folder", {}); if (r.path) { await saveSetting({library_roots: [...(S.settings.library_roots || []), r.path]}, "Folder added"); renderRoots(); } };
+function renderRoms() {
+  const rs = S.settings.rom_folders || [];
+  $("#romList").innerHTML = rs.length ? rs.map((r, i) => `<div class="sugg"><span style="color:var(--accent2)">${ICON.folder}</span><div class="grow mono">${esc(r)}</div><button class="btn small ghost" onclick="removeRom(${i})">Remove</button></div>`).join("") : `<div class="faint">No library folders yet.</div>`;
+}
+async function addRom(p) { if (!p) return; await saveSetting({rom_folders: [...(S.settings.rom_folders || []), p]}, "Library folder added; reading it now"); renderRoms(); $("#romPath").value = ""; }
+async function removeRom(i) { const rs = [...S.settings.rom_folders]; rs.splice(i, 1); await saveSetting({rom_folders: rs}); renderRoms(); }
+$("#btnRomAdd").onclick = () => addRom($("#romPath").value.trim());
+$("#btnRomPick").onclick = async () => { try { const r = await api("/api/pick-folder", {}); addRom(r.path); } catch (e) { toast(e.message, "bad"); } };
 async function removeRoot(i) { const rs = [...S.settings.library_roots]; rs.splice(i, 1); await saveSetting({library_roots: rs}); renderRoots(); }
 $("#btnTest").onclick = async () => {
   $("#testOut").textContent = "Testing…";

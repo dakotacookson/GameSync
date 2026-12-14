@@ -241,6 +241,7 @@ def expand_families(families, entries, exe_index=None, osn=None, claimed_paths=(
                         "id": eid, "folder_id": "gs-" + eid, "server_dir": eid,
                         "name": fam.get("name_template", "{name}").format(name=name),
                         "kind": fam.get("kind", "game"), "family": fam["family"],
+                        "meta": dict(fam.get("meta") or {}, game=name),
                         "confidence": fam.get("confidence", "unverified"),
                         "ignore": fam.get("ignore", []),
                         "platforms": {osn: [{"path": save, "installed_if": d}]},
@@ -260,10 +261,14 @@ def expand_families(families, entries, exe_index=None, osn=None, claimed_paths=(
                 if eid in taken:
                     continue
                 taken.add(eid)
+                game = (fam.get("names") or {}).get(name.lower(), name)
+                meta = dict(fam.get("meta") or {})
+                if meta.pop("game_from_name", False):
+                    meta["game"] = game
                 out.append({
                     "id": eid, "folder_id": "gs-" + eid, "server_dir": eid,
-                    "name": fam.get("name_template", "{name}").format(
-                        name=(fam.get("names") or {}).get(name.lower(), name)),
+                    "meta": meta,
+                    "name": fam.get("name_template", "{name}").format(name=game),
                     "kind": fam.get("kind", "game"), "family": fam["family"],
                     "confidence": fam.get("confidence", "verified"),
                     "ignore": fam.get("ignore", []),

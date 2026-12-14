@@ -12,6 +12,7 @@ DEFAULTS = {
     # This device's Syncthing, when its config file cannot be read (Android: Syncthing-Fork).
     "local": {"url": "", "api_key": ""},
     "library_roots": [],         # extra folders to search for emulators and ports
+    "rom_folders": [],           # ROM / game library folders (one sub-folder per system)
     "auto_apply": False,         # False = show the plan and wait for "Apply"
     "interval_s": 300,           # how often the background agent rescans
     "ui_port": 8765,

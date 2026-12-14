@@ -15,7 +15,7 @@ import traceback
 import urllib.request
 import webbrowser
 
-from . import catalog, conflicts, core, detect, paths, settings as st, suggest
+from . import catalog, conflicts, core, detect, links, meta, paths, settings as st, suggest
 from .syncthing import Syncthing, SyncthingError
 
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
@@ -40,6 +40,10 @@ class State:
         self.suggestions = {"running": False, "items": None, "time": None}
         self.next_scan = 0.0
         self.dialog_lock = threading.Lock()
+        self.library = {"running": False, "games": None, "time": None, "error": None}
+        self.entry_paths = {}            # entry id -> save folder on this device
+        self.entries = {}                # entry id -> catalog entry
+        self.next_links = 0.0
 
 
 STATE = State()
@@ -139,11 +143,53 @@ def _scan(auto_apply=False):
         core.apply_plan(p)
         p = core.build_plan(s)
     STATE.summary = _summarize(p)
+    found = [r for r in p["results"] if r["id"] != "_catalog" and r["detect"].get("path")
+             and r["detect"].get("state") == "found"]
+    STATE.entry_paths = {r["id"]: r["detect"]["path"] for r in found}
+    STATE.entries = {r["id"]: r["entry"] for r in found}
+    _run_links()
+    _build_library()
     if s.get("auto_resolve_conflicts", True):
         for r in p["results"]:
             if r["status"] == "ready" and r["detect"].get("path"):
                 conflicts.resolve(r["id"], r["name"], r["detect"]["path"], core.log)
     return "scanned"
+
+
+def _run_links():
+    STATE.next_links = time.time() + 60
+    try:
+        links.run(STATE.entry_paths, core.log)
+    except OSError as ex:
+        core.log(f"[link] could not update linked saves: {ex}")
+
+
+def _build_library():
+    """Rebuild the game library in the background (reads ROM folders, may download
+    title lists and covers)."""
+    if STATE.library["running"]:
+        return
+    STATE.library["running"] = True
+
+    def work():
+        try:
+            s = st.load()
+            ewp = [(STATE.entries[i], p) for i, p in STATE.entry_paths.items() if i in STATE.entries]
+            games = meta.build(ewp, s.get("rom_folders") or [], s.get("device_name") or "this device")
+            lk = links.load()
+            for g in games:
+                g["linked"] = [x for x in lk if x.get("game") == g["key"] or
+                               {(m["entry"], m["rel"]) for m in x["members"]} &
+                               {(c.get("entry"), f.replace("\\", "/")) for c in g["copies"]
+                                for f in (c.get("files") or [])}]
+            STATE.library.update(games=games, time=time.time(), error=None)
+        except Exception as ex:                      # never let metadata break syncing
+            traceback.print_exc()
+            STATE.library["error"] = str(ex)
+        finally:
+            STATE.library["running"] = False
+
+    threading.Thread(target=work, daemon=True).start()
 
 
 def _apply(ids):
@@ -160,6 +206,8 @@ def _loop():
     while True:
         try:
             s = st.load()
+            if time.time() >= STATE.next_links and STATE.entry_paths and not STATE.job["running"]:
+                _run_links()
             if time.time() >= STATE.next_scan and not STATE.job["running"]:
                 STATE.next_scan = time.time() + max(60, int(s.get("interval_s", 300)))
                 _start_job("scan", lambda: _scan(auto_apply=bool(s.get("auto_apply"))))
@@ -298,7 +346,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if path == "/api/cover":
+            return self._cover()
         routes = {"/api/ping": lambda: {"app": "gamesync", "version": VERSION},
+                  "/api/library": lambda: STATE.library,
                   "/api/state": self.api_state,
                   "/api/suggestions": lambda: STATE.suggestions,
                   "/api/log": self.api_log}
@@ -323,6 +374,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "/api/suggestions": self.api_suggestions, "/api/dismiss": self.api_dismiss,
             "/api/open": self.api_open, "/api/conflicts/restore": self.api_restore,
             "/api/autostart": self.api_autostart, "/api/startmenu": self.api_startmenu,
+            "/api/library/refresh": self.api_library_refresh, "/api/meta/search": self.api_meta_search,
+            "/api/meta/fix": self.api_meta_fix, "/api/meta/reset": self.api_meta_reset,
+            "/api/link": self.api_link, "/api/unlink": self.api_unlink,
         }
         fn = routes.get(path)
         if not fn:
@@ -351,6 +405,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "next_scan": STATE.next_scan, "data_dir": paths.data_dir(),
         }
 
+    def _cover(self):
+        import urllib.parse as up
+        url = up.parse_qs(up.urlparse(self.path).query).get("u", [""])[0]
+        data, ctype = meta.cover_bytes(url)
+        if not data:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "max-age=604800")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def api_log(self):
         try:
             with open(core.LOG_FILE, encoding="utf-8", errors="replace") as fh:
@@ -359,6 +429,43 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {"lines": []}
 
     # --- POST
+    def api_library_refresh(self, b):
+        _build_library()
+        return {"started": True}
+
+    def api_meta_search(self, b):
+        return {"results": meta.search(b.get("q"), b.get("system") or None, STATE.library.get("games") or [])}
+
+    def api_meta_fix(self, b):
+        keys = [k for k in b.get("keys") or [] if k]
+        if not keys:
+            raise ValueError("Nothing to fix.")
+        fix = {k: b[k] for k in ("title", "system", "cover", "hidden") if b.get(k) not in (None, "")}
+        if b.get("id"):
+            fix["ids"] = meta.ids_for(b.get("system"), b["id"].strip())
+        meta.save_override(keys, fix)
+        core.log(f"Library: fixed the match for {fix.get('title') or 'a game'}; it syncs to your other devices")
+        _build_library()
+        return {"ok": True}
+
+    def api_meta_reset(self, b):
+        meta.save_override([k for k in b.get("keys") or [] if k], None)
+        _build_library()
+        return {"ok": True}
+
+    def api_link(self, b):
+        lk = links.add(b.get("title") or "Linked save", b["members"], b.get("game"))
+        core.log(f"[link] Linked {lk['title']}: " + ", ".join(m["entry"] for m in lk["members"]))
+        _run_links()
+        _build_library()
+        return {"ok": True, "link": lk}
+
+    def api_unlink(self, b):
+        links.remove(b["id"])
+        core.log("[link] Link removed; each app keeps its own copy from now on")
+        _build_library()
+        return {"ok": True}
+
     def api_scan(self, b):
         ok = _start_job("scan", lambda: _scan(auto_apply=False))
         return {"started": ok}
@@ -390,6 +497,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             s["interval_s"] = max(1, int(b["interval_min"])) * 60
         if "library_roots" in b:
             s["library_roots"] = [r for r in b["library_roots"] if r]
+        if "rom_folders" in b:
+            s["rom_folders"] = [r for r in b["rom_folders"] if r]
+            _build_library()
         if "server_url" in b:
             s["server"]["url"] = b["server_url"].strip().rstrip("/")
         if b.get("server_key"):
