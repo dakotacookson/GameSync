@@ -46,7 +46,8 @@ def _tokens():
         t["%XDG_DATA%"] = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
         t["%XDG_CONFIG%"] = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
         t["%FLATPAK%"] = os.path.join(home, ".var", "app")
-        t["%SDCARD%"] = os.environ.get("EXTERNAL_STORAGE", "/storage/emulated/0")
+        # /sdcard, /storage/self/primary and /storage/emulated/0 are one place; use the real one.
+        t["%SDCARD%"] = os.path.realpath(os.environ.get("EXTERNAL_STORAGE") or "/storage/emulated/0")
     return t
 
 
@@ -62,10 +63,28 @@ def expand(p):
     return os.path.normpath(p)
 
 
+def canonical(p):
+    """One spelling per folder, for comparisons: links resolved (Android's /sdcard is
+    /storage/emulated/0), trailing slashes and case (Windows) normalised."""
+    if not p:
+        return ""
+    try:
+        p = os.path.realpath(os.path.expanduser(p))
+    except (OSError, ValueError):
+        p = os.path.abspath(os.path.expanduser(p))
+    return os.path.normcase(os.path.normpath(p))
+
+
 def same_path(a, b):
     if not a or not b:
         return False
-    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+    return canonical(a) == canonical(b)
+
+
+def inside(child, parent):
+    """True when child is a folder strictly inside parent."""
+    c, p = canonical(child), canonical(parent)
+    return bool(c and p) and c != p and c.startswith(p.rstrip("\/") + os.sep)
 
 
 def data_dir():

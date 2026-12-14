@@ -115,6 +115,27 @@ class AndroidOtherLayouts(unittest.TestCase):
                                      "absent", eid)
 
 
+class SamePlace(unittest.TestCase):
+    def test_spellings_and_nesting(self):
+        with tempfile.TemporaryDirectory() as d:
+            real = os.path.join(d, "emulated", "0")
+            os.makedirs(os.path.join(real, "RetroArch", "saves", "PSP", "SAVEDATA"))
+            self.assertTrue(paths.same_path(real, real + os.sep))
+            self.assertTrue(paths.inside(os.path.join(real, "RetroArch", "saves", "PSP", "SAVEDATA"),
+                                         os.path.join(real, "RetroArch", "saves")))
+            self.assertFalse(paths.inside(os.path.join(real, "RetroArch", "saves"),
+                                          os.path.join(real, "RetroArch", "saves")))
+            self.assertFalse(paths.inside(os.path.join(real, "RetroArch", "saves2"),
+                                          os.path.join(real, "RetroArch", "saves")))
+            link = os.path.join(d, "sdcard")
+            try:
+                os.symlink(real, link, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks not allowed here")
+            self.assertTrue(paths.same_path(os.path.join(link, "RetroArch", "saves"),
+                                            os.path.join(real, "RetroArch", "saves")))
+
+
 class Urls(unittest.TestCase):
     def test_missing_scheme_and_port(self):
         self.assertEqual(normalise_url("127.0.0.1"), "https://127.0.0.1:8384")

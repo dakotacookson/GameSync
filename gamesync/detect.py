@@ -432,7 +432,7 @@ def detect_entry(entry, exe_index, osn=None):
     cands, seen = [], set()
     for rule in rules:
         for c in eval_rule(rule, exe_index):
-            key = os.path.normcase(c["path"])
+            key = paths.canonical(c["path"])
             if key in seen:
                 continue
             seen.add(key)

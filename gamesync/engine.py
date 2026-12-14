@@ -80,8 +80,8 @@ class Context:
 
 def _overlap(old, new):
     """Describe how an existing folder overlaps the new one, or None."""
-    o = os.path.normcase(os.path.normpath(old))
-    n = os.path.normcase(os.path.normpath(new))
+    o = paths.canonical(old)
+    n = paths.canonical(new)
     if o == n:
         return "points at the same saves"
     if n.startswith(o.rstrip("\\/") + os.sep):
@@ -145,6 +145,14 @@ def resolve_entries(ctx, entries, families):
     claimed = [d["path"] for _, d in detected if d["path"]]
     generated = detect.expand_families(families, entries, ctx.exe_index, claimed_paths=claimed)
     detected += [(e, detect.detect_entry(e, ctx.exe_index)) for e in generated]
+    # A save folder inside another entry's folder is already synced with it (RetroArch's PSP
+    # core keeps PSP/SAVEDATA inside RetroArch/saves): never sync it a second time.
+    for i, (e, d) in enumerate(detected):
+        outer = next((e2 for e2, d2 in detected if d2.get("path") and d.get("path")
+                      and paths.inside(d["path"], d2["path"])), None)
+        if outer:
+            detected[i] = (e, {"state": "absent", "path": None, "via": None, "alternates": [],
+                               "future": [], "inside": outer["name"]})
     site = catalog.load_site()
     overridden = set(site.get("overrides", {}))
     out, used = [], set()
@@ -233,6 +241,13 @@ def plan(ctx, entries, families=()):
     cat_det = {"state": "found", "path": catalog.catalog_dir(), "via": "GameSync data folder",
                "alternates": [], "future": []}
     results = [_plan_entry(ctx, cat_entry, cat_det)]
+
+    # A new device first gets the household catalog: it says which existing NAS folder each
+    # game or system uses here, so planning the saves before it arrives would guess.
+    if catalog.CATALOG_FOLDER_ID in ctx.server_folders and catalog.CATALOG_FOLDER_ID not in ctx.local_folders:
+        glob.append({"kind": "note", "text": "Getting your GameSync catalog from the server first. "
+                     "Your games appear here once it has arrived (usually within a minute)."})
+        return glob, results
 
     resolved = resolve_entries(ctx, entries, families)
     for e, det in resolved:

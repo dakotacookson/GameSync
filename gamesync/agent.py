@@ -149,6 +149,11 @@ def _scan(auto_apply=False):
         core.log(f"Auto mode: applying {len(pending)} change(s)")
         core.apply_plan(p)
         p = core.build_plan(s)
+    elif _catalog_only(p):
+        # Joining GameSync's own catalog touches no saves, so it never waits for the user.
+        core.log("Joining the GameSync catalog from the server")
+        core.apply_plan(p, only={"_catalog"})
+        p = core.build_plan(s)
     STATE.summary = _summarize(p)
     try:
         core.share_server_connection(p, s)
@@ -165,6 +170,12 @@ def _scan(auto_apply=False):
             if r["status"] == "ready" and r["detect"].get("path"):
                 conflicts.resolve(r["id"], r["name"], r["detect"]["path"], core.log)
     return "scanned"
+
+
+def _catalog_only(p):
+    """True when the plan is only 'get the catalog' (a new device's first step)."""
+    rs = [r for r in p["results"] if r["status"] == "needs changes"]
+    return len(rs) == 1 and rs[0]["id"] == "_catalog" and len(p["results"]) == 1
 
 
 def _run_links():
