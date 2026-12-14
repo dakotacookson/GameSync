@@ -1,0 +1,11 @@
+GameSync
+Copyright 2026 The GameSync authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Release builds include Syncthing (https://syncthing.net), unmodified, which is
+licensed under the Mozilla Public License 2.0 (see licenses/MPL-2.0-syncthing.txt).
+Its source code is available at https://github.com/syncthing/syncthing for the
+version shipped (see THIRD_PARTY_NOTICES.md).
+
+Other third-party material and credits are listed in THIRD_PARTY_NOTICES.md.

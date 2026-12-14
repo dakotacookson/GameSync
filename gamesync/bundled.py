@@ -4,7 +4,8 @@ It runs hidden as a child process with its own settings folder (data_dir/syncthi
 reachable by GameSync:
   * its API and web page listen on 127.0.0.1 only (a hub opens the API to the home network only
     for devices it has approved - see hub.py);
-  * its web page is locked behind a long random login nobody is shown;
+  * it has no web page: Syncthing's interface is replaced by a one-line note (no_page_dir), and
+    behind that its login is a long random one nobody is shown;
   * its address and API key are generated here and used by GameSync directly - nothing to copy.
 GameSync restarts it if it stops, never lets it update itself (the bundled version is pinned and
 checked when the app is built) and stops it when GameSync exits.
@@ -93,8 +94,25 @@ def _generate(exe, b):
                    capture_output=True, timeout=120, check=True, **_hidden())
 
 
+NO_PAGE = ("<!DOCTYPE html><title>GameSync</title><p>This Syncthing is part of GameSync and has no "
+           "web page. Open GameSync instead.</p>")
+
+
+def no_page_dir():
+    """Syncthing's web page is replaced by a one-line note: its interface starts from index.html,
+    so with that file swapped (through Syncthing's own --debug-gui-assets-dir option, the official
+    program unmodified) the interface never loads. The API GameSync uses is unaffected."""
+    d = os.path.join(home(), "no-web-page")
+    for sub in ("", "default"):
+        os.makedirs(os.path.join(d, sub), exist_ok=True)
+        with open(os.path.join(d, sub, "index.html"), "w", encoding="utf-8") as fh:
+            fh.write(NO_PAGE)
+    return d
+
+
 def _command(exe, b):
     return [exe, "serve", "--home", home(), "--gui-address", f"127.0.0.1:{b['port']}",
+            "--debug-gui-assets-dir", no_page_dir(),
             "--gui-apikey", b["api_key"], "--no-browser", "--no-restart", "--no-upgrade",
             "--no-console", "--log-file", os.path.join(home(), "syncthing.log"),
             "--log-max-size", str(5 * 1024 * 1024), "--log-max-old-files", "2"]

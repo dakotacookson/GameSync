@@ -84,6 +84,14 @@ class Bundled(unittest.TestCase):
         self.assertEqual(b1["api_key"], b2["api_key"])
         self.assertEqual(settings.public(dict(s, server={}))["builtin"], {"port": b1["port"]})
 
+    def test_syncthing_runs_without_its_web_page(self):
+        cmd = self._cmd("syncthing", {"port": 8385, "api_key": "k"})
+        d = cmd[cmd.index("--debug-gui-assets-dir") + 1]
+        with open(os.path.join(d, "index.html")) as fh:
+            self.assertIn("has no web page", fh.read())
+        self.assertIn("127.0.0.1:8385", cmd)                 # never on the network
+        self.assertIn("--no-upgrade", cmd)
+
     def test_a_busy_port_is_skipped(self):
         with socket.socket() as busy:
             busy.bind(("127.0.0.1", 0))

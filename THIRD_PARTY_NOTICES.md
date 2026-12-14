@@ -1,5 +1,22 @@
 # Third-party notices
 
+GameSync itself is licensed under the Apache License 2.0 (`LICENSE`).
+
+## Syncthing (bundled in release builds)
+
+The Windows, Linux and Android releases include the official, unmodified Syncthing program
+(currently **v2.2.0**), which GameSync runs in the background so nobody has to install it.
+
+- License: Mozilla Public License 2.0, full text in `licenses/MPL-2.0-syncthing.txt` (also shipped
+  with every release build).
+- Source code for the exact version shipped:
+  https://github.com/syncthing/syncthing/tree/v2.2.0 (release files:
+  https://github.com/syncthing/syncthing/releases/tag/v2.2.0).
+- The build downloads it from that release page and refuses any file whose SHA-256 differs from
+  the values pinned in `tools/fetch_syncthing.py`, which come from Syncthing's signed
+  `sha256sum.txt.asc`.
+- Copyright: the Syncthing Authors.
+
 ## blawar/titledb
 
 `gamesync/data/switch_titles.json.gz` is derived from [blawar/titledb](https://github.com/blawar/titledb)

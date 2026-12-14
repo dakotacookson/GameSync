@@ -29,7 +29,9 @@ household-specific is discovered at runtime or stored in the user's own settings
 | `gamesync/agent.py` | Background loop + local web server (127.0.0.1) + API used by the UI |
 | `gamesync/ui/index.html` | The whole UI: one file, no build step, no external assets |
 | `gamesync/android_main.py`, `android/` | Android app: Chaquopy runs the same Python engine; a WebView shows the same UI |
-| `gamesync_app.py` | Entry point for the PyInstaller Windows build |
+| `gamesync_app.py` | Entry point for the PyInstaller Windows and Linux builds |
+| `tools/fetch_syncthing.py` | Fetches the Syncthing that releases embed (official builds; Android: Syncthing-Fork's build of the same version) and refuses any file whose SHA-256 differs from the pinned value |
+| `tools/gamesync.service` | systemd user service shipped in the Linux release |
 | `tests/` | Offline unit tests (`python -m unittest discover -s tests`) |
 | `tools/live_selftest.py` | Live end-to-end test against a real Syncthing + server (creates and removes a throwaway folder) |
 | `tools/build_switch_titles.py` | Rebuilds `gamesync/data/switch_titles.json.gz` from blawar/titledb |
@@ -67,6 +69,9 @@ household-specific is discovered at runtime or stored in the user's own settings
   `Android/data/*/files`), with `near` files proving which app made it. Add a test tree for new layouts in
   `tests/test_android.py`.
 - **User-visible text:** short, plain language; say what happens to the user's files.
+- **Licensing:** GameSync is Apache-2.0. Syncthing (MPL-2.0) is embedded unmodified; keep
+  `licenses/MPL-2.0-syncthing.txt`, `NOTICE` and the Syncthing section of `THIRD_PARTY_NOTICES.md` current
+  (version and source link) whenever the bundled version changes.
 - **Secrets:** never commit API keys, Syncthing keys, signing keys or personal paths. The Android signing key
   lives outside the repo and in GitHub secrets.
 
@@ -82,6 +87,8 @@ Tests must not use the network: set `meta.ONLINE = False` in tests that build th
 
 ## Releases
 
-Every push to `main` runs `.github/workflows/release.yml`: tests → Windows exe (PyInstaller) and Android APK
-(Gradle + Chaquopy) → GitHub release `v<VERSION>.<run number>`. Bump `VERSION` for a new minor version. The APK
+Every push to `main` runs `.github/workflows/release.yml`: tests → Windows exe and Linux tar.gz (x86_64,
+arm64) via PyInstaller, and the Android APK (Gradle + Chaquopy), each embedding Syncthing → GitHub release
+`v<VERSION>.<run number>`. To update Syncthing, change the version and every SHA-256 in
+`tools/fetch_syncthing.py` (from the release's signed `sha256sum.txt.asc`) and `bundled.VERSION`. Bump `VERSION` for a new minor version. The APK
 is signed with the release key from the `ANDROID_*` secrets so updates install over older versions.

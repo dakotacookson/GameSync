@@ -1,5 +1,7 @@
-# Every push to main: test, build GameSync.exe (Windows) and GameSync.apk (Android),
-# and publish them as a new GitHub release. Version = <VERSION file>.<build number>.
+# Every push to main: test, build GameSync for Windows (exe), Linux (x86_64 and arm64 tar.gz)
+# and Android (apk), each with Syncthing built in, and publish them as a new GitHub release.
+# Version = <VERSION file>.<build number>. Syncthing is fetched at build time by
+# tools/fetch_syncthing.py, which refuses any file whose SHA-256 differs from the pinned value.
 name: Build and release
 
 on:
@@ -44,8 +46,11 @@ jobs:
         shell: bash
         run: |
           echo "VERSION = \"$VERSION\"" > gamesync/_version.py
+          python tools/fetch_syncthing.py windows-amd64 build/syncthing
           python -m pip install --upgrade pyinstaller
           python -m PyInstaller --noconfirm --onefile --windowed --name GameSync \
+            --add-binary "build/syncthing/syncthing.exe;syncthing" \
+            --add-data "licenses;licenses" --add-data "LICENSE;." --add-data "NOTICE;." \
             --add-data "gamesync/ui;gamesync/ui" \
             --add-data "gamesync/builtin_catalog.json;gamesync" \
             --add-data "gamesync/data;gamesync/data" \
@@ -58,6 +63,51 @@ jobs:
         with:
           name: windows
           path: dist/GameSync-*-windows.exe
+
+  linux:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-22.04          # older glibc: runs on more distributions
+            syncthing: linux-amd64
+            arch: x86_64
+          - runner: ubuntu-22.04-arm
+            syncthing: linux-arm64
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build gamesync for Linux
+        run: |
+          echo "VERSION = \"$VERSION\"" > gamesync/_version.py
+          python tools/fetch_syncthing.py ${{ matrix.syncthing }} build/syncthing
+          python -m pip install --upgrade pyinstaller
+          python -m PyInstaller --noconfirm --onefile --name gamesync \
+            --add-binary "build/syncthing/syncthing:syncthing" \
+            --add-data "licenses:licenses" --add-data "LICENSE:." --add-data "NOTICE:." \
+            --add-data "gamesync/ui:gamesync/ui" \
+            --add-data "gamesync/builtin_catalog.json:gamesync" \
+            --add-data "gamesync/data:gamesync/data" \
+            gamesync_app.py
+      - name: Check it starts
+        run: ./dist/gamesync --help
+      - name: Package
+        run: |
+          P="GameSync-$VERSION-linux-${{ matrix.arch }}"
+          mkdir -p "pkg/$P" dist-out
+          cp dist/gamesync tools/gamesync.service LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md "pkg/$P/"
+          cp -r licenses "pkg/$P/"
+          tar -C pkg -czf "dist-out/$P.tar.gz" "$P"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist-out/*.tar.gz
 
   android:
     needs: test
@@ -93,6 +143,7 @@ jobs:
           GAMESYNC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "VERSION = \"$VERSION\"" > gamesync/_version.py
+          python tools/fetch_syncthing.py android android/app/src/main/jniLibs
           gradle -p android assembleRelease --no-daemon \
             -PversionName="$VERSION" -PversionCode="${{ github.run_number }}"
           mkdir -p dist
@@ -103,7 +154,7 @@ jobs:
           path: dist/GameSync-*-android.apk
 
   release:
-    needs: [test, windows, android]
+    needs: [test, windows, linux, android]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.test.outputs.version }}

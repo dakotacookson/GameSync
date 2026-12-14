@@ -46,3 +46,7 @@ android/.idea/
 *.mcd
 *.mcr
 *.dsv
+
+# Syncthing programs fetched by the build (tools/fetch_syncthing.py)
+android/app/src/main/jniLibs/
+build/syncthing/

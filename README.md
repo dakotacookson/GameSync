@@ -1,17 +1,21 @@
 # GameSync
 
-**Automatic game-save sync for anyone who uses [Syncthing](https://syncthing.net).**
+**Automatic game-save sync between all your devices, with Syncthing built in.**
 
-GameSync runs on each of your devices and does the Syncthing setup for you. It finds emulator and PC-port
-saves on every drive, creates matching folders on your always-on Syncthing server (a NAS, home server or VM),
-and keeps every device's copy in step. You never create folders, pick folder IDs, or remember which emulator a
-device uses.
+GameSync runs on each of your devices. It finds emulator and PC-port saves on every drive, keeps one copy of
+each save on your always-on machine (a NAS, home server or VM), and keeps every device's copy in step,
+converting between apps that store the same game differently. You never create folders, pick folder IDs, or
+remember which emulator a device uses.
+
+Syncthing does the file transfer, and it is **built into GameSync**: nothing else to install, no Syncthing
+window to manage. If you already use Syncthing (SyncTrayzor, a normal install, or Syncthing-Fork on Android),
+GameSync uses yours instead.
 
 | | |
 |---|---|
-| **Windows** | Ready: `GameSync-<version>-windows.exe` |
-| **Android** | Early builds: `GameSync-<version>-android.apk` (needs Syncthing-Fork) |
-| **Linux / Steam Deck** | Runs from source today; packaged build planned |
+| **Windows** | `GameSync-<version>-windows.exe`, Syncthing built in |
+| **Linux** (desktop, Steam Deck, servers) | `GameSync-<version>-linux-x86_64.tar.gz` / `-linux-arm64.tar.gz`, Syncthing built in |
+| **Android** | `GameSync-<version>-android.apk` (uses Syncthing-Fork for now; built-in coming) |
 
 ## Features
 
@@ -53,24 +57,33 @@ single save for both: the newest copy is copied to the others and the replaced c
 
 ## Install
 
-1. You need Syncthing on each device and one always-on Syncthing (the **server**) that keeps the saves.
-2. Download the latest build from [Releases](../../releases).
+1. Download the latest build from [Releases](../../releases). One file per platform; Syncthing is inside it.
    - **Windows:** run `GameSync-<version>-windows.exe`. Windows SmartScreen may warn because the app is not
      code-signed yet: choose *More info → Run anyway*. Settings → *Start with Windows* keeps it running.
+   - **Linux:** unpack the `.tar.gz` and run `./gamesync run` (opens the app in your browser), or
+     `./gamesync run --no-window` on a machine without a screen. `gamesync.service` in the archive starts it
+     at boot with systemd (see the comments inside it).
    - **Android:** install [Syncthing-Fork](https://github.com/Catfriend1/syncthing-android), then the APK.
-     Allow "manage all files" when asked, and enter Syncthing-Fork's address and API key in
-     Settings → *This device's Syncthing*.
-3. On first start, enter the server's Syncthing address and API key (server web page → Actions → Settings →
-   General).
-4. Review what GameSync found and click **Apply**, or turn on *Automatic mode*.
+     Allow "manage all files" and "run in the background" when asked, and enter Syncthing-Fork's address and
+     API key in Settings → *This device's Syncthing*.
+2. On first start, enter your always-on machine's Syncthing address and API key.
+3. Review what GameSync found and click **Apply**, or turn on *Automatic mode*.
+
+**Already using Syncthing?** Keep it. With *Settings → Syncthing → Automatic* (the default) GameSync uses the
+Syncthing a device already has and starts its built-in one only where there is none. You can force either
+choice per device.
 
 ## How it works
 
-GameSync never replaces Syncthing: it drives Syncthing's REST API on each device and on the server. Every game
-or system gets one Syncthing folder whose ID is the same everywhere, while each device points it at its own
-local path. The catalog (built-in entries plus anything users add), fixes and links live in a small synced
-folder (`gs-catalog`), which is how a change made on one device reaches the others. If you stop using GameSync,
-Syncthing keeps syncing exactly as configured.
+GameSync drives Syncthing through its API on each device and on the always-on machine. Every game or system
+gets one Syncthing folder whose ID is the same everywhere, while each device points it at its own local path.
+GameSync decides when anything moves: folders stay paused, and GameSync opens a short sync window once a save
+has finished changing (after converting it for the other apps) or the moment another device's save reaches
+the always-on machine. The catalog, fixes and links live in a small synced folder (`gs-catalog`).
+
+The built-in Syncthing runs hidden and is reachable only by GameSync on that device: it listens on
+`127.0.0.1`, its API key is generated and kept by GameSync, and it has no web page (its interface is replaced
+by a one-line note, and its login is a random one nobody is shown).
 
 ## Run from source
 
@@ -86,9 +99,18 @@ Python 3.10+, standard library only. Settings, backups and logs are in `%APPDATA
 
 ## Releases
 
-Every push to `main` is tested, built for Windows and Android, and published as release
-`v<VERSION>.<build number>` (for example `v0.3.12`). Change the `VERSION` file for a new minor version.
-See [AGENTS.md](AGENTS.md) for the project layout and conventions.
+Every push to `main` is tested, built for Windows, Linux and Android, and published as release
+`v<VERSION>.<build number>` (for example `v0.3.12`). The build embeds the official Syncthing release pinned in
+`tools/fetch_syncthing.py` and refuses it unless its SHA-256 matches. Change the `VERSION` file for a new minor
+version. See [AGENTS.md](AGENTS.md) for the project layout and conventions.
+
+## License
+
+GameSync is licensed under the [Apache License 2.0](LICENSE). Release builds include the unmodified
+[Syncthing](https://syncthing.net) program, licensed under the [Mozilla Public License 2.0](licenses/MPL-2.0-syncthing.txt);
+its source code is at [github.com/syncthing/syncthing](https://github.com/syncthing/syncthing). GameSync is
+not affiliated with or endorsed by the Syncthing project. See [NOTICE](NOTICE) and
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Data sources
 

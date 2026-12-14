@@ -47,9 +47,12 @@ public class GameSyncService extends Service {
         running = true;
         if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
         final String dataDir = getFilesDir().getAbsolutePath();
+        // The built-in Syncthing (runs under this app, with its file access); "" when absent.
+        java.io.File st = new java.io.File(getApplicationInfo().nativeLibraryDir, "libsyncthing.so");
+        final String syncthingBin = st.exists() ? st.getAbsolutePath() : "";
         Thread t = new Thread(() -> {
             try {
-                Python.getInstance().getModule("gamesync.android_main").callAttr("start", dataDir);
+                Python.getInstance().getModule("gamesync.android_main").callAttr("start", dataDir, syncthingBin);
             } catch (Throwable e) {
                 Log.e("GameSync", "engine stopped", e);
             } finally {

@@ -52,6 +52,10 @@ android {
             signingConfig = if (rel.storeFile != null) rel else signingConfigs.getByName("debug")
         }
     }
+    // The built-in Syncthing ships as jniLibs/<abi>/libsyncthing.so (placed there by CI, see
+    // tools/fetch_syncthing.py). Android only lets an app run programs from its native-library
+    // folder, and only if they are unpacked there at install time.
+    packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
