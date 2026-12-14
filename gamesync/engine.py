@@ -153,6 +153,20 @@ def resolve_entries(ctx, entries, families):
         if outer:
             detected[i] = (e, {"state": "absent", "path": None, "via": None, "alternates": [],
                                "future": [], "inside": outer["name"]})
+    # Apps that store a system's saves in the same layout share one NAS folder (one set of saves).
+    # When the main app (e.g. a Switch emulator) is on this device it syncs that folder and the
+    # others share with it game by game (links); when it is not, the other app syncs it directly.
+    by_id = {e["id"]: (e, d) for e, d in detected}
+    for i, (e, d) in enumerate(detected):
+        main = (e.get("meta") or {}).get("same_saves_as")
+        if not main or main not in by_id or not d.get("path"):
+            continue
+        me, md = by_id[main]
+        if md.get("path"):
+            detected[i] = (dict(e, shared_via=me["name"]), d)
+        else:
+            detected[i] = (dict(e, folder_id=me["folder_id"], server_dir=me["server_dir"],
+                                synced_as=main), d)
     site = catalog.load_site()
     overridden = set(site.get("overrides", {}))
     out, used = [], set()
@@ -161,7 +175,11 @@ def resolve_entries(ctx, entries, families):
         if not applied:
             continue                                   # disabled for this household
         e = applied[0]
-        if e["id"] not in overridden and d["path"]:
+        if e.get("synced_as"):                       # takes the main app's (overridden) folder
+            main = catalog.apply_site([dict(e, id=e["synced_as"])], site)
+            if main:
+                e = dict(e, folder_id=main[0]["folder_id"], server_dir=main[0]["server_dir"])
+        if e["id"] not in overridden and d["path"] and not e.get("synced_as"):
             adopted = _adopt(ctx, e, d, used)
             if adopted:
                 e = dict(e, folder_id=adopted["id"], server_dir=adopted["server_dir"],
@@ -265,6 +283,18 @@ def plan(ctx, entries, families=()):
     return glob, results
 
 
+def _has_saves(folder):
+    """True when a save folder holds at least one real file (sync metadata ignored)."""
+    try:
+        for root, dirs, files in os.walk(folder):
+            dirs[:] = [x for x in dirs if not x.startswith(".st")]
+            if any(not f.startswith(".st") for f in files):
+                return True
+    except OSError:
+        return True                                  # unreadable: never treat as empty
+    return False
+
+
 def _plan_entry(ctx, e, det):
     fid = e["folder_id"]
     actions, notes = [], []
@@ -299,6 +329,30 @@ def _plan_entry(ctx, e, det):
         # Nothing is created locally. If an old local folder exists, report it only.
         if fid in ctx.local_folders:
             notes.append("Not detected here, but a Syncthing folder for it exists; left alone.")
+        return res
+
+    own = "gs-" + e["id"]
+    if e.get("shared_via"):
+        # Its saves reach the NAS through the main app's folder (shared game by game).
+        notes.append(f"Shares each game's save with {e['shared_via']} on this device, which syncs them.")
+        res["status"] = "ready"
+        if own in ctx.local_folders:
+            actions.append({"kind": "local_remove_legacy", "legacy_id": own,
+                            "text": f"Stop syncing its separate folder (the saves go through "
+                                    f"{e['shared_via']}); its files are not touched"})
+            res["status"] = "needs changes"
+        return res
+
+    if (det["state"] == "found" and fid not in ctx.server_folders and fid not in ctx.local_folders
+            and not _has_saves(det["path"])):
+        res["status"] = "no saves yet"
+        notes.append("No saves here yet. Its folder is set up automatically after the first save.")
+        return res
+    if (det["state"] == "found" and fid.startswith("gs-") and fid not in ctx.server_folders
+            and fid in ctx.local_folders and not _has_saves(det["path"])):
+        res["status"] = "no saves yet"
+        actions.append({"kind": "local_remove_legacy", "legacy_id": fid,
+                        "text": "Stop syncing this empty folder until there is a save; nothing is deleted"})
         return res
 
     srv = ctx.server_folders.get(fid)

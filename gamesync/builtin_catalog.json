@@ -1337,10 +1337,13 @@
    "name": "Switch games (Peanuts Native)",
    "kind": "system",
    "source": "checked on a real install (Android: AYN Thor)",
-   "notes": "Peanuts runs Switch games natively. Each game's save is shared with the same game in your Switch emulator (by title ID), newest wins.",
+   "notes": "Peanuts runs Switch games natively, with the same save layout as the Switch emulators: one set of Switch saves on the NAS for every app.",
    "ignore": [
     "*.lock",
-    "*.work"
+    "*.work",
+    "*.new",
+    "*.old",
+    "*.pend*"
    ],
    "platforms": {
     "windows": [],
@@ -1357,7 +1360,8 @@
     "system": "switch",
     "link_titles_to": [
      "switch"
-    ]
+    ],
+    "same_saves_as": "switch"
    }
   },
   {

@@ -79,13 +79,17 @@ def _same(a, b):
         return False
 
 
+# Working copies apps keep beside a save (Peanuts: .lock .work .new .old .pend*): never shared.
+TEMP_FILE = re.compile(r"\.(lock|work|new|old|pend[^./]*)$", re.I)
+
+
 def _files(d):
     """Relative paths of the files under a save folder (sync metadata left out)."""
     out = []
     for root, dirs, files in os.walk(d):
         dirs[:] = [x for x in dirs if not x.startswith(".st")]
         for f in files:
-            if not f.endswith(".gamesync-tmp"):
+            if not (f.endswith(".gamesync-tmp") or TEMP_FILE.search(f)):
                 out.append(os.path.relpath(os.path.join(root, f), d))
     return out
 
