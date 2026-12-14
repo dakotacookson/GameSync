@@ -759,6 +759,7 @@ function gameDetails(key) {
   modal(`<div class="gd"><div class="cov">${coverHtml(g)}</div><div style="min-width:0">
       <h2 style="margin:0 0 6px;font-size:20px">${esc(g.title)}</h2>
       <div class="meta">${g.systems.map(s => `<span class="tag">${esc(sysName(s))}</span>`).join("")}${g.matched ? "" : '<span class="pill warn">Not matched</span>'}${g.fixed ? '<span class="tag">Fixed by you</span>' : ""}</div>
+      ${g.cover_from ? `<div class="faint" style="font-size:12.5px;margin-top:6px">No art found for this game, so it shows the cover of ${esc(g.cover_from)}, the game it is based on. Use Fix match to set your own.</div>` : ""}
       <dl class="kv">${ids}${g.last_played ? `<dt>Last played</dt><dd>${esc(when(g.last_played))}</dd>` : ""}<dt>On</dt><dd>${esc(g.devices.join(", "))}</dd></dl>
       ${linked}${cands}
       ${cands ? `<p class="faint" style="font-size:12.5px;margin:6px 0 0">Sharing keeps one save for these apps: whenever one changes, the newest copy is copied to the others on this device (the replaced copy is archived first). Only share saves you know are the same format.</p>` : ""}

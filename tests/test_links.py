@@ -117,6 +117,16 @@ class Metadata(unittest.TestCase):
                  for t in ("Pokemon - Emerald Version", "Pokemon Unbound Hack")]
         self.assertEqual(len(merge(items, {})), 2)
 
+    def test_rom_hack_borrows_original_cover(self):
+        from gamesync.meta import merge
+        items = [{"kind": "rom", "system": "gba", "title": "Pokemon - Emerald Version", "ids": {"code": "BPEE"},
+                  "key": "rom:gba:emerald", "cover": "https://art.example/emerald.png"},
+                 {"kind": "rom", "system": "gba", "title": "Pokemon Emerled Legacy", "ids": {"code": "BPEE"},
+                  "key": "rom:gba:hack"}]
+        hack = next(g for g in merge(items, {}) if "Legacy" in g["title"])
+        self.assertEqual(hack["cover"], "https://art.example/emerald.png")
+        self.assertEqual(hack["cover_from"], "Pokemon - Emerald Version")
+
     def test_port_merges_with_rom(self):
         from gamesync.meta import merge
         items = [{"kind": "rom", "system": "n64", "title": "Banjo-Kazooie", "ids": {"code": "NBKE"},

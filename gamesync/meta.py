@@ -756,11 +756,15 @@ def scan_saves(entry, path):
                 add(title, {"serial": serial}, [os.path.relpath(d, path)], key=name)
                 dirs[:] = []
     elif reader == "xenia":
+        # content/[<profile XUID>/]<title ID>/00000001/... holds saved games. A title folder
+        # with only profile/ (settings, achievements) or 000xxxxx content types is not a save.
         for d, dirs, _files in _walk(path, 2):
             for x in dirs:
-                if re.fullmatch(r"[0-9A-Fa-f]{8}", x) and x != "00000000":
+                saves = os.path.join(d, x, "00000001")
+                if (re.fullmatch(r"[0-9A-Fa-f]{8}", x) and not x.startswith("000")
+                        and os.path.isdir(saves) and any(os.scandir(saves))):
                     add(f"Xbox 360 game {x.upper()}", {"xbox": x.upper()},
-                        [os.path.relpath(os.path.join(d, x), path)], "xbox360")
+                        [os.path.relpath(saves, path)], "xbox360")
     elif reader in ("card", "dirs"):
         label = SYSTEMS.get(system, ("",))[0]
         for f in sorted(os.listdir(path)):
@@ -905,7 +909,36 @@ def merge(items, overrides):
     groups = {}
     for i, it in enumerate(items):
         groups.setdefault(find(i), []).append(it)
-    return [_game(g) for g in groups.values()]
+    games = [_game(g) for g in groups.values()]
+    _borrow_covers(games)
+    return games
+
+
+def _borrow_covers(games):
+    """Last fallback: a game with no art anywhere (typically a ROM hack) borrows the cover of
+    the original game whose header code it carries (every Emerald hack says BPEE)."""
+    by_code = {}
+    for g in games:
+        if not g["covers"]:
+            continue
+        for c in g["copies"]:
+            code = (c.get("ids") or {}).get("code")
+            if code and c.get("system"):
+                # Prefer the official release over another hack with the same code.
+                cur = by_code.get((c["system"], code))
+                if cur is None or (g["matched"] and len(g["title"]) < len(cur["title"])):
+                    by_code[(c["system"], code)] = g
+    for g in games:
+        if g["covers"]:
+            continue
+        for c in g["copies"]:
+            code = (c.get("ids") or {}).get("code")
+            src = by_code.get((c.get("system"), code)) if code else None
+            if src and src is not g:
+                g["covers"] = list(src["covers"])
+                g["cover"] = g["covers"][0]
+                g["cover_from"] = src["title"]
+                break
 
 
 def _game(group):
