@@ -173,8 +173,10 @@ def _scan(auto_apply=False):
         core.share_server_connection(p, s)
     except (SyncthingError, OSError) as ex:
         core.log(f"Could not share the server connection: {ex}")
+    # Apps that are installed but have not saved yet are included: they get the user's saves
+    # ahead of time, so the progress is there the first time they start.
     found = [r for r in p["results"] if r["id"] != "_catalog" and r["detect"].get("path")
-             and r["detect"].get("state") == "found"]
+             and r["detect"].get("state") in ("found", "installed")]
     STATE.entry_paths = {r["id"]: r["detect"]["path"] for r in found}
     STATE.entries = {r["id"]: r["entry"] for r in found}
     _run_links()
@@ -250,7 +252,9 @@ def _build_library():
             s = st.load()
             meta.STEAMGRIDDB_KEY = s.get("steamgriddb_key") or ""
             ewp = [(STATE.entries[i], p) for i, p in STATE.entry_paths.items() if i in STATE.entries]
-            games = meta.build(ewp, s.get("rom_folders") or [], s.get("device_name") or "this device")
+            device = s.get("device_name") or "this device"
+            games = meta.build(ewp, s.get("rom_folders") or [], device)
+            links.from_library(games, device, STATE.entries, STATE.entry_paths, core.log)
             lk = links.load()
             for g in games:
                 g["linked"] = [x for x in lk if x.get("game") == g["key"] or

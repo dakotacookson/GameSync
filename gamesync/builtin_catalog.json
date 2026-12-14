@@ -1139,6 +1139,60 @@
    }
   },
   {
+   "id": "2ship",
+   "name": "Majora's Mask (2 Ship 2 Harkinian)",
+   "kind": "game",
+   "source": "checked on a real install (Android: AYN Thor); the project's README",
+   "notes": "One JSON file per save slot (file1.json, file2.json).",
+   "ignore": [
+    ".owncloudsync.log",
+    ".nextcloudsync.log",
+    "*.bak*"
+   ],
+   "platforms": {
+    "windows": [
+     {
+      "exe": [
+       "2ship.exe"
+      ],
+      "save": "saves"
+     }
+    ],
+    "linux": [
+     {
+      "exe": [
+       "2ship.appimage"
+      ],
+      "installed_if": "2ship2harkinian.json",
+      "save": "saves",
+      "unverified": true
+     },
+     {
+      "path": "%XDG_DATA%/2ship/saves",
+      "installed_if": "%XDG_DATA%/2ship",
+      "unverified": true
+     }
+    ],
+    "android": [
+     {
+      "path": "%SDCARD%/2S2H/saves",
+      "installed_if": "%SDCARD%/2S2H/2ship2harkinian.json"
+     },
+     {
+      "find": "saves",
+      "near": [
+       "../2ship2harkinian.json"
+      ]
+     }
+    ]
+   },
+   "meta": {
+    "reader": "port",
+    "system": "n64",
+    "game": "The Legend of Zelda: Majora's Mask"
+   }
+  },
+  {
    "id": "spaghettikart",
    "name": "Mario Kart 64 (SpaghettiKart)",
    "kind": "game",
