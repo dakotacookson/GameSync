@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -41,6 +42,39 @@ public class MainActivity extends Activity {
         startForegroundService(new Intent(this, GameSyncService.class));
         askPermissions();
         waitForEngine(0);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        askBattery();
+    }
+
+    /** GameSync decides when saves move, so Android's battery saver must not hold it back while
+     *  the screen is off. Asked once the file access is sorted, and at most once a day after "Not now". */
+    private void askBattery() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("gamesync", MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        if (now - prefs.getLong("battery_asked", 0) < 24L * 3600 * 1000) return;
+        prefs.edit().putLong("battery_asked", now).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Let GameSync run in the background")
+                .setMessage("GameSync moves your saves between devices, even while the screen is off. "
+                        + "Android's battery saver can pause it until you wake the device. "
+                        + "Choose \"Allow\" on the next screen so saves keep moving.")
+                .setPositiveButton("Continue", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (android.content.ActivityNotFoundException e) {
+                        startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    }
+                })
+                .setNegativeButton("Not now", null)
+                .show();
     }
 
     private void askPermissions() {
