@@ -90,6 +90,10 @@ class LinkedSaves(unittest.TestCase):
 
 
 class Metadata(unittest.TestCase):
+    def setUp(self):
+        from gamesync import meta
+        meta.ONLINE = False                      # no network in tests
+
     def test_names(self):
         from gamesync.meta import clean_title, title_key
         self.assertEqual(clean_title("3541 - Legend of Zelda, The - Twilight Princess (USA) [!]"),

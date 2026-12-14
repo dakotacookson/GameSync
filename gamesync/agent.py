@@ -174,6 +174,7 @@ def _build_library():
     def work():
         try:
             s = st.load()
+            meta.STEAMGRIDDB_KEY = s.get("steamgriddb_key") or ""
             ewp = [(STATE.entries[i], p) for i, p in STATE.entry_paths.items() if i in STATE.entries]
             games = meta.build(ewp, s.get("rom_folders") or [], s.get("device_name") or "this device")
             lk = links.load()
@@ -497,6 +498,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             s["interval_s"] = max(1, int(b["interval_min"])) * 60
         if "library_roots" in b:
             s["library_roots"] = [r for r in b["library_roots"] if r]
+        if b.get("steamgriddb_key") is not None and "steamgriddb_key" in b:
+            s["steamgriddb_key"] = b["steamgriddb_key"].strip()
+            meta.STEAMGRIDDB_KEY = s["steamgriddb_key"]
+            _build_library()
         if "rom_folders" in b:
             s["rom_folders"] = [r for r in b["rom_folders"] if r]
             _build_library()

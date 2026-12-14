@@ -363,7 +363,8 @@ def _libretro_names(system):
                 names = []
     index = {}
     for n in names:
-        k = title_key(clean_title(n[:-4]))
+        # libretro writes &*/:`<>?\| as "_" in file names: "Ratchet _ Clank", "Zelda_ Ocarina"
+        k = title_key(clean_title(n[:-4].replace(" _ ", " & ").replace("_ ", ": ")))
         # Prefer full releases, then USA, then Europe/World, then the plainest name.
         odd = bool(re.search(r"\((Demo|Kiosk|Beta|Proto|Sample|Rev [^)]*|Virtual Console|Unl)\)", n))
         rank = (odd, 0 if "(USA" in n else 1 if ("(Europe" in n or "(World" in n) else 2, len(n))
@@ -373,15 +374,168 @@ def _libretro_names(system):
     return _LR[system]
 
 
-def libretro_cover(system, title):
+def libretro_cover(system, title, exact=False):
     if system not in LIBRETRO or not title:
         return None
-    name = _libretro_names(system).get(title_key(title))
+    names, k = _libretro_names(system), title_key(title)
+    name = names.get(k)
+    if not name and not exact and len(k) >= 8:
+        # Subtitles: "Super Mario Land 2" -> "Super Mario Land 2 - 6 Golden Coins"
+        longer = sorted((x for x in names if x.startswith(k) and not x[len(k)].isdigit()), key=len)
+        name = names[longer[0]] if longer else None
     if not name:
         return None
     repo = LIBRETRO[system].replace(" ", "_")
     return (f"https://raw.githubusercontent.com/libretro-thumbnails/{repo}/master/Named_Boxarts/"
             + urllib.parse.quote(name))
+
+
+# --------------------------------------------------------------------------- online providers
+# Asked by title when the ID databases have no art. Results are cached for 30 days in
+# meta/lookups.json, so each game is looked up once per month at most.
+
+_LOOKUPS = None
+STEAMGRIDDB_KEY = ""                        # set from settings by the agent (optional)
+ONLINE = True                               # tests turn this off
+
+
+def _lookups():
+    global _LOOKUPS
+    if _LOOKUPS is None:
+        try:
+            with open(os.path.join(_cache_dir(), "lookups.json"), encoding="utf-8") as fh:
+                _LOOKUPS = json.load(fh)
+        except (OSError, ValueError):
+            _LOOKUPS = {}
+    return _LOOKUPS
+
+
+def save_lookups():
+    if _LOOKUPS is not None:
+        tmp = os.path.join(_cache_dir(), "lookups.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(_LOOKUPS, fh)
+        os.replace(tmp, os.path.join(_cache_dir(), "lookups.json"))
+
+
+def _cached(key, fn):
+    c = _lookups()
+    hit = c.get(key)
+    if hit and time.time() - hit.get("t", 0) < 30 * 86400:
+        return hit.get("v")
+    try:
+        v = fn()
+    except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError, TypeError):
+        return hit.get("v") if hit else None         # offline: keep what we had
+    c[key] = {"v": v, "t": int(time.time())}
+    return v
+
+
+def _get_json(url, headers=None, timeout=20):
+    req = urllib.request.Request(url, headers=dict(UA, **(headers or {})))
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def _close(a, b):
+    """Titles that are the same game, allowing subtitles: 'Jak II' ~ 'Jak II: Renegade'."""
+    ka, kb = title_key(a), title_key(b)
+    return bool(ka and kb) and (ka == kb or (min(len(ka), len(kb)) >= 5 and (ka.startswith(kb) or kb.startswith(ka))))
+
+
+def steam_search(title, limit=5):
+    """[(name, appid)] from the Steam store search (no account needed)."""
+    def fn():
+        q = urllib.parse.quote(title)
+        data = _get_json(f"https://store.steampowered.com/api/storesearch/?term={q}&l=english&cc=US")
+        return [[it["name"], it["id"]] for it in data.get("items", [])[:limit]]
+    return _cached(f"steam|{title_key(title)}", fn) or []
+
+
+def steam_cover(appid):
+    return f"https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{appid}/library_600x900_2x.jpg"
+
+
+WIKI = "https://en.wikipedia.org/w/api.php?format=json&formatversion=2&"
+
+
+def wikipedia_pages(title, system=None, limit=6):
+    """Article titles for a game, best first (no account needed)."""
+    label = SYSTEMS.get(system, ("",))[0] if system else ""
+    query = f"{title} {label} video game".strip()
+
+    def fn():
+        data = _get_json(WIKI + "action=query&list=search&srlimit=%d&srsearch=%s" % (limit, urllib.parse.quote(query)))
+        return [p["title"] for p in data["query"]["search"]]
+    return _cached(f"wikis|{system}|{title_key(title)}", fn) or []
+
+
+def wikipedia_cover(page):
+    """The cover art shown in an article's infobox. Box art is non-free, so it is not in
+    the page-image API; the infobox names the file, and imageinfo gives its address."""
+    def fn():
+        data = _get_json(WIKI + "action=parse&prop=wikitext&section=0&redirects=1&page=" + urllib.parse.quote(page))
+        text = data["parse"]["wikitext"]
+        m = re.search(r"\|\s*(?:image|cover)\s*=\s*(?:\[\[)?(?:File:|Image:)?\s*([^|\]\n<{}]+?\.(?:png|jpe?g|gif|webp))",
+                      text, re.I)
+        if not m:
+            return None
+        info = _get_json(WIKI + "action=query&prop=imageinfo&iiprop=url&titles=" + urllib.parse.quote("File:" + m.group(1).strip()))
+        pages = info["query"]["pages"]
+        return (pages[0].get("imageinfo") or [{}])[0].get("url")
+    return _cached(f"wikic|{page}", fn)
+
+
+def wikipedia_search(title, system=None, limit=6):
+    """[(article title, cover url)] for the articles whose title matches the game."""
+    out = []
+    for page in wikipedia_pages(title, system, limit):
+        name = re.sub(r"\s*\((?:[^)]*video game|[^)]*game)\)$", "", page)
+        if _close(name, title):
+            out.append([name, wikipedia_cover(page)])
+            if len(out) >= 2:
+                break
+    return out
+
+
+def steamgriddb_search(title, limit=5):
+    """[(name, cover url)] from SteamGridDB (needs a free API key in Settings)."""
+    if not STEAMGRIDDB_KEY:
+        return []
+    auth = {"Authorization": f"Bearer {STEAMGRIDDB_KEY}"}
+
+    def fn():
+        q = urllib.parse.quote(title)
+        found = _get_json(f"https://www.steamgriddb.com/api/v2/search/autocomplete/{q}", auth).get("data", [])
+        out = []
+        for g in found[:limit]:
+            grids = _get_json(f"https://www.steamgriddb.com/api/v2/grids/game/{g['id']}?dimensions=600x900",
+                              auth).get("data", [])
+            out.append([g["name"], grids[0]["url"] if grids else None])
+            if len(out) >= 2:                           # keep the API calls few
+                break
+        return out
+    return _cached(f"sgdb|{title_key(title)}", fn) or []
+
+
+def online_covers(system, title, port=False):
+    """Covers from the online providers for one game, best first."""
+    out = []
+    if not ONLINE:
+        return out
+    for name, url in steamgriddb_search(title):
+        if url and _close(name, title):
+            out.append(url)
+    if system in ("pc", None) or port:
+        for name, appid in steam_search(title):
+            if _close(name, title):
+                out.append(steam_cover(appid))
+                break
+    for page, img in wikipedia_search(title, system):
+        if img and not img.lower().endswith(".svg"):
+            out.append(img)
+            break
+    return out
 
 
 REGION = {"E": "US", "P": "EN", "J": "JA", "K": "KO", "D": "DE", "F": "FR", "S": "ES", "I": "IT",
@@ -403,7 +557,8 @@ def cover_url(system, gid):
 
 COVER_HOSTS = ("art.gametdb.com", "img-eshop.cdn.nintendo.net", "thumbnails.libretro.com",
                "raw.githubusercontent.com", "cdn.cloudflare.steamstatic.com",
-               "shared.cloudflare.steamstatic.com", "images.igdb.com")
+               "shared.cloudflare.steamstatic.com", "images.igdb.com", "upload.wikimedia.org",
+               "cdn2.steamgriddb.com", "cdn.steamgriddb.com")
 
 
 def cover_bytes(url):
@@ -669,7 +824,9 @@ def build(entries_with_paths, rom_folders, device, log=None):
     os.makedirs(snap_dir, exist_ok=True)
     catalog._write_json(os.path.join(snap_dir, catalog.slug(device or "device") + ".json"),
                         {"device": device, "time": int(time.time()), "items": items})
-    return merge(load_snapshots(), load_overrides())
+    games = merge(load_snapshots(), load_overrides())
+    save_lookups()
+    return games
 
 
 def load_snapshots():
@@ -764,17 +921,23 @@ def _game(group):
                 ids[k].append(v)
         if it.get("system") and it["system"] not in systems:
             systems.append(it["system"])
-    cover = next((it["cover"] for it in sorted(group, key=rank) if it.get("cover")), None)
-    if not cover:
-        systems_seen = dict.fromkeys([best.get("system")] + [it.get("system") for it in group])
-        titles = dict.fromkeys([title] + [it.get("title") for it in group])
-        cover = next((c for s in systems_seen if s for t in titles if t
-                      for c in [libretro_cover(s, t)] if c), None)
+    # Every cover that could fit, best first; the UI moves down the list if one fails to load
+    # (e.g. GameTDB has no art for a PSN-only ID, or a file was renamed upstream).
+    covers = [it["cover"] for it in sorted(group, key=rank) if it.get("cover")]
+    systems_seen = dict.fromkeys([best.get("system")] + [it.get("system") for it in group])
+    titles = dict.fromkeys([title] + [it.get("title") for it in group])
+    covers += [c for s in systems_seen if s for t in titles if t for c in [libretro_cover(s, t)] if c]
+    if not covers and not any(systems_seen):        # system unknown: exact name on any system
+        covers += [c for s in LIBRETRO for c in [libretro_cover(s, title, exact=True)] if c][:1]
+    if len(covers) < 2:                             # few or no local candidates: ask online too
+        covers += online_covers(best.get("system"), title, port=bool(best.get("port")))
+    covers = list(dict.fromkeys(covers))
+    cover = covers[0] if covers else None
     saves = [it for it in group if it["kind"] == "save"]
     newest = max([it["newest"] for it in saves if it.get("newest")] or [0]) or None
     key = "g:" + (title_key(title) or best["key"])
     return {
-        "key": key, "title": title, "cover": cover, "systems": systems,
+        "key": key, "title": title, "cover": cover, "covers": covers, "systems": systems,
         "system_labels": [SYSTEMS.get(s, (s,))[0] for s in systems], "ids": ids,
         "last_played": newest, "copies": sorted(group, key=lambda it: (it["kind"] != "save", it.get("app") or "")),
         "devices": sorted({it.get("device") for it in group if it.get("device")}),
@@ -833,6 +996,17 @@ def search(query, system=None, library=(), limit=30):
                 if sysid in ("gc", "wii") and (gid[:1] in "GD") != (sysid == "gc"):
                     continue                    # one list holds both GameCube and Wii
                 consider(sysid, gid, title, cover_url(sysid, gid))
+    # Online providers: games the ID databases do not know (PC, Xbox, cartridge systems).
+    sysid = system or None
+    for name, url in steamgriddb_search(q):
+        consider(sysid, None, name, url)
+    if system in (None, "", "pc"):
+        for name, appid in steam_search(q):
+            consider("pc", None, name, steam_cover(appid))
+    for page, img in wikipedia_search(q, system):
+        if img and not img.lower().endswith(".svg"):
+            consider(sysid, None, page, img)
+    save_lookups()
     out.sort(key=lambda x: x[0])
     return [r for _s, r in out[:limit]]
 

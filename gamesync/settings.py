@@ -12,7 +12,8 @@ DEFAULTS = {
     # This device's Syncthing, when its config file cannot be read (Android: Syncthing-Fork).
     "local": {"url": "", "api_key": ""},
     "library_roots": [],         # extra folders to search for emulators and ports
-    "rom_folders": [],           # ROM / game library folders (one sub-folder per system)
+    "rom_folders": [],
+    "steamgriddb_key": "",       # optional: better box art from SteamGridDB           # ROM / game library folders (one sub-folder per system)
     "auto_apply": False,         # False = show the plan and wait for "Apply"
     "interval_s": 300,           # how often the background agent rescans
     "ui_port": 8765,
@@ -50,6 +51,8 @@ def public(s):
     out = json.loads(json.dumps(s))
     if out.get("server", {}).get("api_key"):
         out["server"]["api_key"] = "set"
+    if out.get("steamgriddb_key"):
+        out["steamgriddb_key"] = "set"
     if out.get("local", {}).get("api_key"):
         out["local"]["api_key"] = "set"
     return out
