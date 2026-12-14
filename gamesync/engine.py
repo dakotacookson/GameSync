@@ -350,7 +350,8 @@ def _plan_entry(ctx, e, det):
         return res
     if (det["state"] == "found" and fid.startswith("gs-") and fid not in ctx.server_folders
             and fid in ctx.local_folders and not _has_saves(det["path"])):
-        res["status"] = "no saves yet"
+        res["status"] = "needs changes"
+        notes.append("No saves here yet. Its folder is set up automatically after the first save.")
         actions.append({"kind": "local_remove_legacy", "legacy_id": fid,
                         "text": "Stop syncing this empty folder until there is a save; nothing is deleted"})
         return res
@@ -502,6 +503,8 @@ class Applier:
         # The server stops offering the old folder to this device (other devices keep it).
         try:
             f = self.ctx.server.folder(a["legacy_id"])
+            if not f:
+                return                                   # already gone from the server
             keep = [d for d in f.get("devices", []) if d.get("deviceID") != self.ctx.local_id]
             if len(keep) != len(f.get("devices", [])):
                 f["devices"] = keep
