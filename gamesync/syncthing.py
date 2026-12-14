@@ -229,6 +229,12 @@ def _config_candidates():
               os.path.join(ad, "SyncTrayzor", "syncthing", "config.xml"),
               os.path.join(la, "SyncTrayzor", "syncthing", "config.xml"),
               os.path.join(la, "Programs", "Syncthing", "config.xml")]
+    elif paths.os_name() == "android":
+        # Android apps cannot read each other's files, but Syncthing-Fork can export its
+        # settings to shared storage (Settings > Import and Export > Export configuration).
+        for base in ("/storage/emulated/0", "/sdcard"):
+            c += [os.path.join(base, "backups", "syncthing", "config.xml"),
+                  os.path.join(base, "Syncthing", "config.xml")]
     else:
         home = os.path.expanduser("~")
         c += [os.path.join(home, ".local", "state", "syncthing", "config.xml"),

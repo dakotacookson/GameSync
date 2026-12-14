@@ -404,6 +404,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "startmenu": os.path.exists(_startmenu_lnk()),
             "conflicts": [dict(r, index=i) for i, r in enumerate(hist)][-60:][::-1],
             "next_scan": STATE.next_scan, "data_dir": paths.data_dir(),
+            "local_missing": bool(STATE.error and "No running Syncthing" in STATE.error),
         }
 
     def _cover(self):
@@ -515,8 +516,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def api_test_server(self, b):
         s = st.load()
-        url = (b.get("url") or s["server"]["url"]).strip().rstrip("/")
-        key = (b.get("key") or s["server"]["api_key"]).strip()
+        saved = s.get("local", {}) if b.get("which") == "local" else s["server"]
+        url = (b.get("url") or saved.get("url") or "").strip().rstrip("/")
+        key = (b.get("key") or saved.get("api_key") or "").strip()
+        if not url or not key:
+            return {"ok": False, "error": "Enter the address and the API key."}
         tried = [url] if url.startswith("http") else [f"https://{url}", f"http://{url}"]
         last = None
         for u in tried:

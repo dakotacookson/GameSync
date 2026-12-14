@@ -34,7 +34,10 @@ def connect(s=None):
     loc = s.get("local") or {}
     if loc.get("url") and loc.get("api_key"):
         local = Syncthing(loc["url"], loc["api_key"], name="this device")
-        local.my_id()
+        try:
+            local.my_id()
+        except SyncthingError as ex:
+            raise SyncthingError(f"No running Syncthing found on this device at {loc['url']}: {ex}")
     else:
         local = find_local(s.get("local_config") or None)
     server = None

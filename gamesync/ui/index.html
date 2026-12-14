@@ -440,7 +440,7 @@ function render() {
   if (view === "games") renderGames(es);
   if (view === "activity") renderActivity();
   if (view === "settings") renderSettings(false);
-  if (!S.server_configured && !sessionStorage.getItem("setupLater") && !$("#scrim").classList.contains("on")) setupModal();
+  if ((!S.server_configured || S.local_missing) && !sessionStorage.getItem("setupLater") && !$("#scrim").classList.contains("on")) setupModal();
 }
 
 /* ---------------- overview ---------------- */
@@ -878,14 +878,54 @@ function modal(html) { $("#modal").innerHTML = html; $("#scrim").classList.add("
 function closeModal() { $("#scrim").classList.remove("on"); }
 $("#scrim").onclick = e => { if (e.target.id === "scrim") closeModal(); };
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+/* First run. GameSync needs two Syncthings: this device's own (it tells it what to sync)
+   and the always-on server (where every device's saves meet). On Windows and Linux the
+   first is found automatically; on Android the user enters Syncthing-Fork's address and key. */
 function setupModal() {
-  modal(`<div class="row" style="gap:14px"><div class="logo" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#7c6cff,#4cb8ff);display:grid;place-items:center">${ICON.sync.replace("<svg", '<svg style="width:24px;height:24px;color:#fff"')}</div>
-    <div><h2>Welcome to GameSync</h2><div class="muted">Connect to the sync server that keeps your saves on the NAS.</div></div></div>
+  const needLocal = S.local_missing, needServer = !S.server_configured;
+  const steps = (needLocal ? 1 : 0) + (needServer ? 1 : 0);
+  if (needLocal) return wizLocal(steps);
+  if (needServer) return wizServer(steps, steps);
+}
+function wizHead(title, sub, step, steps) {
+  return `<div class="row" style="gap:14px"><div class="logo" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#7c6cff,#4cb8ff);display:grid;place-items:center;flex:none">${ICON.sync.replace("<svg", '<svg style="width:24px;height:24px;color:#fff"')}</div>
+    <div><div class="faint" style="font-size:12px">${steps > 1 ? `Step ${step} of ${steps}` : "Welcome to GameSync"}</div><h2 style="margin:2px 0">${title}</h2><div class="muted">${sub}</div></div></div>`;
+}
+const LATER = `<button class="btn ghost" onclick="sessionStorage.setItem('setupLater','1');closeModal()">Later</button>`;
+function wizLocal(steps) {
+  const android = S.os === "android";
+  modal(wizHead("Connect to this device's Syncthing",
+      android ? "GameSync uses the Syncthing app on this phone or handheld to sync your saves." : "GameSync could not find Syncthing running on this device.", 1, steps) + `
+    ${android ? `<ol class="muted" style="font-size:13px;margin:16px 0 4px;padding-left:20px;line-height:1.6">
+      <li>Install and open <b>Syncthing-Fork</b> (from F-Droid, GitHub or the Play Store).</li>
+      <li>In Syncthing-Fork open the menu → <b>Web GUI</b>, then <b>Actions → Settings → General</b>.</li>
+      <li>Copy the <b>API key</b> into the box below. The address is usually already right.</li></ol>
+      <div class="faint" style="font-size:12.5px">Tip: in Syncthing-Fork, Settings → Import and Export → <b>Export configuration</b> lets GameSync find it by itself next time.</div>`
+      : `<p class="muted" style="font-size:13px">Start Syncthing (or SyncTrayzor), or enter its address and API key from its web page: Actions → Settings → General.</p>`}
+    <label class="f" style="margin-top:14px">Address</label><input class="t" id="lwUrl" value="${esc((S.settings.local || {}).url || "https://127.0.0.1:8384")}">
+    <label class="f">API key</label><input class="t" id="lwKey" type="password" placeholder="This device's Syncthing API key">
+    <div id="lwOut" class="hint"></div>
+    <div class="foot">${LATER}<button class="btn" onclick="wizTestLocal()">Test</button><button class="btn primary" onclick="wizSaveLocal(${steps})">Next</button></div>`);
+}
+async function wizTestLocal() {
+  $("#lwOut").textContent = "Testing…";
+  const r = await api("/api/test-server", {which: "local", url: $("#lwUrl").value, key: $("#lwKey").value});
+  $("#lwOut").innerHTML = r.ok ? `<span style="color:var(--ok)">Connected to this device's Syncthing ${esc(r.version)}.</span>` : `<span style="color:var(--bad)">${esc(r.error)}</span>`;
+  if (r.ok) $("#lwUrl").value = r.url; return r.ok;
+}
+async function wizSaveLocal(steps) {
+  if (!(await wizTestLocal())) return;
+  await api("/api/settings", {local_url: $("#lwUrl").value, local_key: $("#lwKey").value});
+  if (!S.server_configured) return wizServer(2, steps);
+  closeModal(); toast("Connected. Scanning your device…", "ok"); await api("/api/scan", {}); refresh();
+}
+function wizServer(step, steps) {
+  modal(wizHead("Connect to your sync server", "The always-on Syncthing (on your NAS, home server or PC) where every device's saves meet.", step, steps) + `
     <label class="f" style="margin-top:20px">Server address</label><input class="t" id="wUrl" placeholder="192.168.1.20 or https://nas.local:8384" value="${esc(S.settings.server.url || "")}">
     <label class="f">API key</label><input class="t" id="wKey" type="password" placeholder="From the server's Syncthing: Actions → Settings → General">
+    <div class="faint" style="font-size:12.5px;margin-top:6px">This is the server's own Syncthing, not the one on this device.</div>
     <div id="wOut" class="hint"></div>
-    <div class="foot"><button class="btn ghost" onclick="sessionStorage.setItem('setupLater','1');closeModal()">Later</button>
-      <button class="btn" onclick="wizTest()">Test</button><button class="btn primary" onclick="wizSave()">Connect</button></div>`);
+    <div class="foot">${LATER}<button class="btn" onclick="wizTest()">Test</button><button class="btn primary" onclick="wizSave()">Connect</button></div>`);
 }
 async function wizTest() {
   $("#wOut").textContent = "Testing…";
