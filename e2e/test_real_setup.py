@@ -35,11 +35,11 @@ from gamesync import convert, paths  # noqa: E402
 
 CONFIG = os.path.join(paths.data_dir(), "e2e.json")
 ENABLED = os.environ.get("GAMESYNC_E2E") == "1" and os.path.exists(CONFIG)
-TRAVEL_S = 300               # a sync window opens every minute; allow for a few
+TRAVEL_S = 150               # a sync window opens every minute: two windows and a margin
 
 
 def _cfg():
-    with open(CONFIG, encoding="utf-8") as fh:
+    with open(CONFIG, encoding="utf-8-sig") as fh:
         return json.load(fh)
 
 
@@ -97,14 +97,24 @@ def join(base, *parts, android=False):
     return "/".join([base.rstrip("/")] + list(parts)) if android else os.path.join(base, *parts)
 
 
-def wait_for(fn, timeout=TRAVEL_S, step=5):
-    end = time.time() + timeout
+def say(msg):
+    print(f"  [{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def wait_for(fn, timeout=TRAVEL_S, step=2, what=None):
+    start = time.time()
+    end = start + timeout
     while time.time() < end:
         v = fn()
         if v:
+            if what:
+                say(f"{what}: {time.time() - start:.0f}s")
             return v
         time.sleep(step)
-    return fn()
+    v = fn()
+    if what:
+        say(f"{what}: {'ok' if v else 'GAVE UP'} after {time.time() - start:.0f}s")
+    return v
 
 
 @unittest.skipUnless(ENABLED, "real-setup test: set GAMESYNC_E2E=1 and create e2e.json")
@@ -114,6 +124,31 @@ class RealSetup(unittest.TestCase):
         cfg = _cfg()
         cls.devices = [Device(d) for d in cfg["devices"]]
         cls.nas = cfg.get("nas_share")
+        cls.sweep()                               # probes an interrupted run left behind
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.sweep()
+
+    @classmethod
+    def sweep(cls):
+        """Remove every probe file this test ever made, on every device (and the NAS)."""
+        for d in cls.devices:
+            for e in d.entries().values():
+                if e.get("internal"):
+                    continue
+                if d.adb:
+                    d._sh(f"find '{e['path']}' -maxdepth 3 -name 'gamesync-e2e-probe-*' -delete 2>/dev/null")
+                else:
+                    for root, _dirs, files in os.walk(e["path"]):
+                        for f in files:
+                            if f.startswith("gamesync-e2e-probe-"):
+                                os.remove(os.path.join(root, f))
+                if cls.nas and e.get("server_dir") and os.path.isdir(os.path.join(cls.nas, e["server_dir"])):
+                    base = os.path.join(cls.nas, e["server_dir"])
+                    for f in os.listdir(base):
+                        if f.startswith("gamesync-e2e-probe-"):
+                            os.remove(os.path.join(base, f))
 
     def shared_folder(self):
         """A save folder every device has (RetroArch's if possible): (folder id, {device: entry})."""
@@ -121,7 +156,7 @@ class RealSetup(unittest.TestCase):
                 and not e.get("internal") and e.get("status") == "ready"} for d in self.devices]
         common = set(per[0]).intersection(*per[1:])
         self.assertTrue(common, "no save folder is ready on every device")
-        fid = next((f for f in common if "retroarch" in f), sorted(common)[0])
+        fid = next((f for f in sorted(common) if per[0][f]["id"] == "retroarch"), sorted(common)[0])
         return fid, [p[fid] for p in per]
 
     def test_1_every_device_is_up_and_ready(self):
@@ -154,22 +189,24 @@ class RealSetup(unittest.TestCase):
             text = f"probe {time.time()}"
             src_path = join(ents[src_i]["path"], name, android=bool(src.adb))
             src.write(src_path, text)
+            say(f"wrote probe on {src.name} in {fid}")
             try:
                 for i, d in enumerate(self.devices):
                     if d is src:
                         continue
                     p = join(ents[i]["path"], name, android=bool(d.adb))
-                    got = wait_for(lambda: d.read(p) == text)
+                    got = wait_for(lambda: d.read(p) == text, what=f"{fid} probe {src.name} -> {d.name}")
                     self.assertTrue(got, f"{fid}: probe from {src.name} never reached {d.name}")
                 if self.nas and ents[src_i].get("server_dir"):
                     nas_path = os.path.join(self.nas, ents[src_i]["server_dir"], name)
-                    self.assertTrue(wait_for(lambda: os.path.exists(nas_path)),
+                    self.assertTrue(wait_for(lambda: os.path.exists(nas_path),
+                                             what=f"{fid} probe {src.name} -> NAS"),
                                     f"{fid}: probe from {src.name} never reached the NAS")
             finally:
                 src.remove(src_path)
             for i, d in enumerate(self.devices):
                 p = join(ents[i]["path"], name, android=bool(d.adb))
-                self.assertTrue(wait_for(lambda: d.read(p) is None),
+                self.assertTrue(wait_for(lambda: d.read(p) is None, what=f"{fid} delete reached {d.name}"),
                                 f"{fid}: deleting the probe never reached {d.name}")
 
     def test_4_same_save_on_every_device(self):

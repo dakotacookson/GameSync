@@ -18,7 +18,7 @@ DEFAULTS = {
     "share_server": False,
     "remove_unused_folders": True,
     "gamesync_drives_sync": True,    # folders stay paused; GameSync opens each sync window
-    "sync_window_s": 60,             # how often GameSync collects saves from other devices   # GameSync owns Syncthing: unused folders are removed
+    "sync_check_s": 900,             # safety check; saves are collected the moment the server has them   # GameSync owns Syncthing: unused folders are removed
     "steamgriddb_key": "",       # optional: better box art from SteamGridDB           # ROM / game library folders (one sub-folder per system)
     "auto_apply": False,         # False = show the plan and wait for "Apply"
     "interval_s": 300,           # how often the background agent rescans

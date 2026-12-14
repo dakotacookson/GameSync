@@ -45,6 +45,7 @@ class State:
         self.folder_entries = {}         # Syncthing folder id -> entry id
         self.window_open = False         # a sync window is open (no setup job may start)
         self.drive = {"folders": {}, "last_window": 0}   # shown in /api/state
+        self.collect_now = set()         # folders the server holds new saves for
         self.entries = {}                # entry id -> catalog entry
         self.next_links = 0.0
         self.bootstrap = None
@@ -295,12 +296,37 @@ def _apply(ids):
     return out
 
 
+def _listen_server():
+    """Instant collecting: the server's folders are never paused, so the server hears the moment
+    any device uploads a save. When the server has something this device lacks, the folder goes
+    on the collect list and the drive thread opens a window for it straight away."""
+    since, my_id = 0, None
+    while True:
+        try:
+            local, server, _s = core.connect()
+            if not server:
+                time.sleep(60)
+                continue
+            my_id = my_id or local.my_id()
+            for ev in server.events(since, ("LocalIndexUpdated", "RemoteIndexUpdated"), timeout=60):
+                since = max(since, ev.get("id", 0))
+                fid = (ev.get("data") or {}).get("folder")
+                if not fid or fid not in STATE.folder_entries or fid == cleanup.CATALOG_ID:
+                    continue
+                c = server.completion(fid, my_id) or {}
+                if c.get("completion", 100) < 100:          # the server holds a save we lack
+                    STATE.collect_now.add(fid)
+        except Exception:                                    # server offline: the timer covers it
+            since = 0
+            time.sleep(30)
+
+
 def _drive():
-    """GameSync decides when saves move (see drive.py): it waits until a save here has finished
-    changing, converts between apps while the folders are paused, then opens a sync window; it
-    also opens one every minute to collect saves from other devices, and converts what arrived."""
+    """GameSync decides when saves move (see drive.py). It opens a sync window when a save here
+    has finished changing, the moment the server holds a save from another device, and every
+    15 minutes as a safety check. Conversions run while the folders are paused."""
     last = {}                                     # folder -> its files when its last window closed
-    next_window = 0.0
+    next_check = 0.0
     while True:
         time.sleep(3)
         try:
@@ -322,25 +348,30 @@ def _drive():
                                       for fid, f in held.items()}
             cur = {fid: drive.signature(folders[fid]) for fid in driven}
             changed = [fid for fid in driven if cur[fid] != last.get(fid)]
-            due = time.time() >= next_window
-            if not changed and not due:
+            waiting = [fid for fid in driven if fid in STATE.collect_now]
+            check = time.time() >= next_check
+            if not changed and not waiting and not check:
                 continue
             if changed:
                 time.sleep(drive.QUIET_S)
                 if any(drive.signature(folders[fid]) != cur[fid] for fid in changed):
                     continue                      # a game is still writing: wait for it
+            STATE.collect_now.difference_update(waiting)
             STATE.window_open = True
             try:
                 _run_links()                      # convert first, while nothing can move
-                for _round in range(2):
-                    todo = driven if (due and _round == 0) else                         [fid for fid in driven if drive.signature(folders[fid]) != last.get(fid)]
+                first = driven if check else sorted(set(changed) | set(waiting))
+                for todo in (first, None):
+                    if todo is None:              # what the converters wrote after collecting
+                        todo = [fid for fid in driven if drive.signature(folders[fid]) != last.get(fid)]
                     if not todo:
                         break
                     drive.window(local, todo, core.log)
                     STATE.drive["last_window"] = time.time()
                     last.update({fid: drive.signature(folders[fid]) for fid in todo})
                     _run_links()                  # convert what just arrived, still paused
-                next_window = time.time() + max(15, int(s.get("sync_window_s", 60)))
+                if check:
+                    next_check = time.time() + max(60, int(s.get("sync_check_s", 900)))
             finally:
                 STATE.window_open = False
         except Exception:                         # Syncthing restarting or offline: try again
@@ -350,6 +381,7 @@ def _drive():
 
 def _loop():
     threading.Thread(target=_drive, daemon=True).start()
+    threading.Thread(target=_listen_server, daemon=True).start()
     while True:
         try:
             s = st.load()

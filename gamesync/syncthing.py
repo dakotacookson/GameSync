@@ -45,6 +45,13 @@ class Syncthing:
         self._ctx.check_hostname = False          # LAN devices use self-signed certs
         self._ctx.verify_mode = ssl.CERT_NONE
 
+    def events(self, since=0, types=(), timeout=60):
+        """Syncthing's event stream (long poll): returns when something happens or after `timeout`."""
+        params = {"since": since, "timeout": timeout}
+        if types:
+            params["events"] = ",".join(types)
+        return self._req("GET", "/rest/events", params=params, timeout=timeout + 15) or []
+
     def _req(self, method, path, body=None, params=None, timeout=30):
         url = self.url + path
         if params:
