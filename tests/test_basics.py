@@ -61,3 +61,14 @@ class Time(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CatalogMerge(unittest.TestCase):
+    def test_both_devices_additions_survive(self):
+        from gamesync import conflicts
+        pc = {"links": [{"id": "auto-triforce", "t": 1}], "x": {"retroarch": {"folder_id": "a"}}}
+        thor = {"links": [{"id": "auto-peanuts", "t": 2}], "x": {"dusk": {"folder_id": "b"}}}
+        m = conflicts.merge(thor, pc)
+        self.assertEqual({l["id"] for l in m["links"]}, {"auto-triforce", "auto-peanuts"})
+        self.assertEqual(set(m["x"]), {"retroarch", "dusk"})
+        self.assertEqual(conflicts.merge({"v": 2}, {"v": 1})["v"], 2)

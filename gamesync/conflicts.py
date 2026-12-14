@@ -62,6 +62,27 @@ def _mtime(p, cutoff):
     return 0.0 if m > cutoff else m
 
 
+# GameSync's own shared lists in the catalog: a conflict merges them instead of picking one.
+MERGED_FILES = {"site.json", "links.json", "meta_overrides.json"}
+
+
+def merge(newer, older):
+    """Merge two versions of a shared list: everything from both, the newer one wins where the
+    same item differs. Dicts merge by key; lists of {"id": ...} items merge by id."""
+    if isinstance(newer, dict) and isinstance(older, dict):
+        out = dict(older)
+        for k, v in newer.items():
+            out[k] = merge(v, older[k]) if k in older else v
+        return out
+    if (isinstance(newer, list) and isinstance(older, list)
+            and all(isinstance(x, dict) and "id" in x for x in newer + older)):
+        by_id = {x["id"]: x for x in older}
+        by_id.update({x["id"]: x for x in newer})
+        order = [x["id"] for x in older] + [x["id"] for x in newer if x["id"] not in {y["id"] for y in older}]
+        return [by_id[i] for i in order]
+    return newer
+
+
 def resolve(entry_id, entry_name, folder, log=print):
     """Resolve every conflict copy under folder. Returns the new history records."""
     if not folder or not os.path.isdir(folder):
@@ -75,7 +96,23 @@ def resolve(entry_id, entry_name, folder, log=print):
         rel = os.path.relpath(orig, folder)
         arch_dir = os.path.join(archive_root(), entry_id, stamp)
         try:
-            if not os.path.exists(orig):
+            if entry_id == "_catalog" and os.path.basename(orig) in MERGED_FILES and os.path.exists(orig):
+                # Shared lists edited by several devices: keep everyone's additions.
+                newer, older = (c, orig) if _mtime(c, cutoff) > _mtime(orig, cutoff) else (orig, c)
+                with open(newer, encoding="utf-8") as fh:
+                    a = json.load(fh)
+                with open(older, encoding="utf-8") as fh:
+                    b = json.load(fh)
+                archived = os.path.join(arch_dir, rel + "." + name.split(".sync-conflict-")[1].split(".")[0])
+                os.makedirs(os.path.dirname(archived), exist_ok=True)
+                shutil.copy2(c, archived)
+                tmp = orig + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump(merge(a, b), fh, indent=2, ensure_ascii=False)
+                os.replace(tmp, orig)
+                os.remove(c)
+                kept = "both copies, merged"
+            elif not os.path.exists(orig):
                 os.replace(c, orig)
                 kept, archived = "the only copy", None
             elif _mtime(c, cutoff) > _mtime(orig, cutoff):
