@@ -1,5 +1,6 @@
 """Minimal Syncthing REST client (standard library only)."""
 import json
+import re
 import os
 import ssl
 import time
@@ -18,7 +19,8 @@ class SyncthingError(Exception):
 class Syncthing:
     def __init__(self, url, api_key, name="syncthing"):
         self.url = url.rstrip("/")
-        self.api_key = api_key
+        # Keys copied on a phone can pick up spaces, line breaks or invisible characters.
+        self.api_key = re.sub(r"[\s​-‍﻿]", "", api_key or "")
         self.name = name
         self._ctx = ssl.create_default_context()
         self._ctx.check_hostname = False          # LAN devices use self-signed certs
@@ -36,7 +38,13 @@ class Syncthing:
             with urllib.request.urlopen(req, timeout=timeout, context=self._ctx) as r:
                 raw = r.read()
         except urllib.error.HTTPError as e:
-            raise SyncthingError(f"{self.name}: {method} {path} -> {e.code} {e.read()[:200]!r}")
+            body = e.read()[:200]
+            if e.code in (401, 403) and (b"CSRF" in body or e.code == 401):
+                raise SyncthingError(
+                    f"{self.name}: Syncthing at {self.url} did not accept the API key. Copy it again from "
+                    "that Syncthing's web page: Actions → Settings → General. It is 32 characters "
+                    "and upper/lower case matters.")
+            raise SyncthingError(f"{self.name}: {method} {path} -> {e.code} {body!r}")
         except (urllib.error.URLError, OSError) as e:
             raise SyncthingError(f"{self.name}: cannot reach {self.url} ({e})")
         if not raw:

@@ -309,7 +309,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
       <h2>Sync server</h2><p class="sub">The always-on Syncthing that keeps the copy of every save on your NAS.</p>
       <div class="two">
         <div><label class="f">Address</label><input class="t" id="sUrl" placeholder="https://192.168.1.20:8384"></div>
-        <div><label class="f">API key</label><input class="t" id="sKey" type="password" placeholder="Paste the server's API key"></div>
+        <div><label class="f">API key</label><input class="t" id="sKey" type="password" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Paste the server's API key"><button class="btn small ghost" type="button" onclick="toggleKey(this)" style="margin-top:4px">Show</button></div>
       </div>
       <div class="hint">Find the API key in the server's Syncthing web page under <b>Actions → Settings → General</b>.</div>
       <div class="row" style="margin-top:14px"><button class="btn" id="btnTest">Test connection</button><button class="btn primary" id="btnSaveServer">Save</button><span id="testOut" class="muted"></span></div>
@@ -322,7 +322,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
       <details id="localBox" style="margin-top:12px"><summary class="muted" style="cursor:pointer">This device's Syncthing (only if GameSync can't find it)</summary>
         <p class="sub" style="margin-top:8px">On Windows and Linux GameSync finds Syncthing by itself. On Android, open Syncthing-Fork → Web GUI → Actions → Settings → General and copy the address and API key here.</p>
         <div class="two"><div><label class="f">Address</label><input class="t" id="lUrl" placeholder="https://127.0.0.1:8384"></div>
-        <div><label class="f">API key</label><input class="t" id="lKey" type="password"></div></div>
+        <div><label class="f">API key</label><input class="t" id="lKey" type="password" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"><button class="btn small ghost" type="button" onclick="toggleKey(this)" style="margin-top:4px">Show</button></div></div>
         <div class="row" style="margin-top:10px"><button class="btn primary" id="btnSaveLocal">Save and connect</button></div>
       </details>
     </div>
@@ -343,7 +343,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
       <div id="romList"></div>
       <div class="row" style="margin-top:10px"><input class="t" id="romPath" placeholder="Paste a folder path" style="max-width:420px"><button class="btn" id="btnRomAdd">Add</button><button class="btn" id="btnRomPick">Choose…</button></div>
       <div class="setting" style="margin-top:14px"><div class="grow"><b>Box art sources</b><span>GameTDB, the Nintendo eShop, libretro, Steam and Wikipedia are used automatically, each as a fallback for the last. For the best box art, add a free <a href="https://www.steamgriddb.com/profile/preferences/api" target="_blank">SteamGridDB API key</a>.</span></div>
-        <input class="t" id="sgdbKey" type="password" style="width:260px"><button class="btn" id="btnSgdb">Save key</button></div>
+        <input class="t" id="sgdbKey" type="password" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" style="width:260px"><button class="btn small ghost" type="button" onclick="toggleKey(this)" style="margin-top:4px">Show</button><button class="btn" id="btnSgdb">Save key</button></div>
     </div>
     <div class="card" id="winCard">
       <h2>Windows</h2>
@@ -910,10 +910,11 @@ function wizLocal(steps) {
       <div class="faint" style="font-size:12.5px">Tip: in Syncthing-Fork, Settings → Import and Export → <b>Export configuration</b> lets GameSync find it by itself next time.</div>`
       : `<p class="muted" style="font-size:13px">Start Syncthing (or SyncTrayzor), or enter its address and API key from its web page: Actions → Settings → General.</p>`}
     <label class="f" style="margin-top:14px">Address</label><input class="t" id="lwUrl" value="${esc((S.settings.local || {}).url || "https://127.0.0.1:8384")}">
-    <label class="f">API key</label><input class="t" id="lwKey" type="password" placeholder="This device's Syncthing API key">
+    <label class="f">API key</label><input class="t" id="lwKey" type="password" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="This device's Syncthing API key"><button class="btn small ghost" type="button" onclick="toggleKey(this)" style="margin-top:4px">Show</button>
     <div id="lwOut" class="hint"></div>
     <div class="foot">${LATER}<button class="btn" onclick="wizTestLocal()">Test</button><button class="btn primary" onclick="wizSaveLocal(${steps})">Next</button></div>`);
 }
+function toggleKey(b) { const i = b.previousElementSibling; const show = i.type === "password"; i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; }
 async function wizTestLocal() {
   $("#lwOut").textContent = "Testing…";
   const r = await api("/api/test-server", {which: "local", url: $("#lwUrl").value, key: $("#lwKey").value});
@@ -935,7 +936,7 @@ function wizServer(step, steps) {
   modal(wizHead("Connect to your sync server", "The always-on Syncthing (on your NAS, home server or PC) where every device's saves meet.", step, steps) + auto + `
     <details ${b === "waiting" ? "" : "open"} style="margin-top:12px"><summary class="muted" style="cursor:pointer">Enter the server details yourself</summary>
     <label class="f" style="margin-top:12px">Server address</label><input class="t" id="wUrl" placeholder="192.168.1.20 or https://nas.local:8384" value="${esc(S.settings.server.url || "")}">
-    <label class="f">API key</label><input class="t" id="wKey" type="password" placeholder="From the server's Syncthing: Actions → Settings → General">
+    <label class="f">API key</label><input class="t" id="wKey" type="password" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="From the server's Syncthing: Actions → Settings → General"><button class="btn small ghost" type="button" onclick="toggleKey(this)" style="margin-top:4px">Show</button>
     <div class="faint" style="font-size:12.5px;margin-top:6px">This is the server's own Syncthing, not the one on this device.</div></details>
     <div id="wOut" class="hint"></div>
     <div class="foot">${LATER}<button class="btn" onclick="wizTest()">Test</button><button class="btn primary" onclick="wizSave()">Connect</button></div>`);
