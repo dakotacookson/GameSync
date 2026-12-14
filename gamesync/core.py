@@ -3,8 +3,9 @@ import datetime as dt
 import json
 import os
 import threading
+import time
 
-from . import catalog, engine, paths, settings as settings_mod
+from . import bundled, catalog, engine, paths, settings as settings_mod
 from .syncthing import Syncthing, SyncthingError, Unreachable, find_local
 
 LOG_FILE = os.path.join(paths.data_dir(), "gamesync.log")
@@ -31,23 +32,63 @@ def log(msg):
 
 
 def connect(s=None):
+    """(this device's Syncthing, the server's Syncthing or None, settings).
+
+    This device's Syncthing is either a separate one the user already has (SyncTrayzor, a normal
+    install, Syncthing-Fork, or one given by address and key) or GameSync's built-in one; see
+    bundled.resolve_mode. A separate one that is not answering is waited for, never replaced."""
     s = s or settings_mod.load()
-    loc = s.get("local") or {}
-    if loc.get("url") and loc.get("api_key"):
-        local = Syncthing(loc["url"], loc["api_key"], name="this device")
-        try:
-            local.my_id()
-        except Unreachable:
-            raise                            # off or asleep: wait for it, not a setup problem
-        except SyncthingError as ex:
-            raise SyncthingError(f"No running Syncthing found on this device at {loc['url']}: {ex}")
+    local = None
+    existing_error = None
+    if s.get("syncthing_mode", "auto") != "builtin" and s.get("syncthing_resolved") != "builtin":
+        loc = s.get("local") or {}
+        if loc.get("url") and loc.get("api_key"):
+            local = Syncthing(loc["url"], loc["api_key"], name="this device")
+            try:
+                local.my_id()
+            except Unreachable:
+                if bundled.resolve_mode(s, True) == "existing":
+                    raise                    # off or asleep: wait for it, not a setup problem
+                local = None
+            except SyncthingError as ex:
+                raise SyncthingError(f"No running Syncthing found on this device at {loc['url']}: {ex}")
+        else:
+            try:
+                local = find_local(s.get("local_config") or None)
+            except SyncthingError as ex:
+                existing_error = ex
+    mode = bundled.resolve_mode(s, local is not None)
+    if mode == "existing":
+        if local is None:
+            raise existing_error or SyncthingError("No running Syncthing found on this device.")
     else:
-        local = find_local(s.get("local_config") or None)
+        url, key = bundled.ensure_running(s, settings_mod.save, log)
+        local = Syncthing(url, key, name="this device")
+        if not bundled.configured:
+            _wait_ready(local)
+            bundled.first_start_settings(local)
+            bundled.configured = True
+    if s.get("syncthing_resolved") != mode and s.get("syncthing_mode", "auto") == "auto":
+        s["syncthing_resolved"] = mode
+        settings_mod.save(s)
     server = None
     srv = s.get("server", {})
     if srv.get("url") and srv.get("api_key"):
         server = Syncthing(srv["url"], srv["api_key"], name="server")
     return local, server, s
+
+
+def _wait_ready(st, timeout=60):
+    end = time.time() + timeout
+    while True:
+        try:
+            st.my_id()
+            return
+        except (Unreachable, SyncthingError):
+            if time.time() > end:
+                raise Unreachable("The built-in Syncthing did not start in time; trying again shortly",
+                                  who="this device")
+            time.sleep(1)
 
 
 def share_server_connection(p, s):

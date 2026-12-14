@@ -15,7 +15,7 @@ import traceback
 import urllib.request
 import webbrowser
 
-from . import catalog, cleanup, conflicts, core, detect, drive, links, meta, paths, settings as st, suggest
+from . import bundled, catalog, cleanup, conflicts, core, detect, drive, links, meta, paths, settings as st, suggest
 from .syncthing import Syncthing, SyncthingError, Unreachable
 
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
@@ -585,6 +585,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "startmenu": os.path.exists(_startmenu_lnk()),
             "conflicts": [dict(r, index=i) for i, r in enumerate(hist)][-60:][::-1],
             "next_scan": STATE.next_scan, "data_dir": paths.data_dir(), "drive": STATE.drive,
+            "syncthing": {"mode": s.get("syncthing_mode", "auto"), "uses": s.get("syncthing_resolved"),
+                          "builtin_running": bundled.running(), "builtin_version": bundled.VERSION,
+                          "builtin_available": bool(bundled.binary())},
             "bootstrap": STATE.bootstrap, "waiting": STATE.waiting,
             "local_missing": bool(STATE.error and "No running Syncthing" in STATE.error),
         }
@@ -814,6 +817,8 @@ def main(open_window_now=True):
         if open_window_now:
             open_window(port)
         return
+    import atexit
+    atexit.register(lambda: bundled.stop(st.load().get("builtin")))   # the built-in Syncthing ends with us
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
     threading.Thread(target=_loop, daemon=True).start()

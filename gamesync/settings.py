@@ -16,10 +16,13 @@ DEFAULTS = {
     # Share the server's address and API key with the household's other devices through the
     # synced catalog folder, so they connect without typing it (off unless the user turns it on).
     "share_server": False,
-    "remove_unused_folders": True,
+    "remove_unused_folders": True,   # GameSync owns Syncthing: unused folders are removed
     "gamesync_drives_sync": True,    # folders stay paused; GameSync opens each sync window
-    "sync_check_s": 900,             # safety check; saves are collected the moment the server has them   # GameSync owns Syncthing: unused folders are removed
-    "steamgriddb_key": "",       # optional: better box art from SteamGridDB           # ROM / game library folders (one sub-folder per system)
+    "sync_check_s": 900,             # safety check; saves are collected the moment the server has them
+    # Which Syncthing this device uses: "auto" (a separate one if there is one, else the
+    # built-in one), "builtin" or "existing" (SyncTrayzor, a normal install, Syncthing-Fork).
+    "syncthing_mode": "auto",
+    "steamgriddb_key": "",           # optional: better box art from SteamGridDB
     "auto_apply": False,         # False = show the plan and wait for "Apply"
     "interval_s": 300,           # how often the background agent rescans
     "ui_port": 8765,
@@ -57,6 +60,8 @@ def public(s):
     out = json.loads(json.dumps(s))
     if out.get("server", {}).get("api_key"):
         out["server"]["api_key"] = "set"
+    if out.get("builtin"):
+        out["builtin"] = {"port": out["builtin"].get("port")}     # its key and login stay private
     if out.get("steamgriddb_key"):
         out["steamgriddb_key"] = "set"
     if out.get("local", {}).get("api_key"):
