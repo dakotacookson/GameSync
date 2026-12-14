@@ -14,6 +14,12 @@ import time
 
 from .syncthing import SyncthingError
 
+# Every GameSync folder, on every device and the server: permissions are never synced (Windows and
+# Android have none to give, so a Linux server would stamp its own and record that as an edit),
+# and times within 2 s count as equal (network drives and FAT/exFAT round them). Without this a
+# server re-versions files it receives, and its "edit" beats a real delete from another device.
+SAFE = {"ignorePerms": True, "modTimeWindowS": 2}
+
 QUIET_S = 5                 # a save counts as finished once it has not changed for this long
 WINDOW_TIMEOUT_S = 180      # a window never stays open longer (a device offline: next window)
 
@@ -40,10 +46,19 @@ def take_control(local, fid):
     f = local.folder(fid)
     if not f or f.get("type") != "sendreceive":
         return None
-    if f.get("fsWatcherEnabled") or not f.get("paused") or f.get("rescanIntervalS") != 0:
-        f.update({"fsWatcherEnabled": False, "paused": True, "rescanIntervalS": 0})
+    want = dict(SAFE, fsWatcherEnabled=False, paused=True, rescanIntervalS=0)
+    if any(f.get(k) != v for k, v in want.items()):
+        f.update(want)
         local.put_folder(f)
     return f
+
+
+def make_safe(st, fids):
+    """Apply SAFE to these folders on a Syncthing that GameSync does not drive (the server)."""
+    for f in st.folders():
+        if f["id"] in fids and any(f.get(k) != v for k, v in SAFE.items()):
+            f.update(SAFE)
+            st.put_folder(f)
 
 
 def release(local, fid):

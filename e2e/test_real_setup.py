@@ -222,14 +222,21 @@ class RealSetup(unittest.TestCase):
                 if ".sync-conflict-" not in f and not f.startswith((".syncthing.", "gamesync-e2e-")):
                     names.append(os.path.relpath(os.path.join(root, f), base).replace("\\", "/"))
         self.assertTrue(names, f"{fid} has no saves to compare")
-        for rel in names[:40]:
-            want = self.devices[here].sha(os.path.join(base, *rel.split("/")))
+        want = {rel: self.devices[here].sha(os.path.join(base, *rel.split("/"))) for rel in names[:40]}
+
+        def differing():
+            out = []
             for i, d in enumerate(self.devices):
-                if i == here:
-                    continue
-                p = join(ents[i]["path"], *rel.split("/"), android=bool(d.adb))
-                got = wait_for(lambda: d.sha(p) == want, timeout=180)
-                self.assertTrue(got, f"{fid}/{rel} differs on {d.name}")
+                if i != here:
+                    out += [f"{rel} on {d.name}" for rel, h in want.items()
+                            if d.sha(join(ents[i]["path"], *rel.split("/"), android=bool(d.adb))) != h]
+            return out
+        left = differing()
+        if left:                                  # some may still be travelling: one shared wait
+            say(f"{len(left)} files differ; waiting for them to arrive")
+            wait_for(lambda: not differing(), timeout=TRAVEL_S, step=10, what=f"{fid} saves in step")
+            left = differing()
+        self.assertEqual(left, [], f"{fid}: saves differ between devices")
 
     def test_5_linked_saves_agree_on_this_computer(self):
         """Apps sharing a game's save on this computer hold the same save (checked through the

@@ -40,8 +40,17 @@ class Drive(unittest.TestCase):
         self.assertTrue(drive.take_control(st, "gs-psp"))
         f = st.folder("gs-psp")
         self.assertEqual((f["paused"], f["fsWatcherEnabled"], f["rescanIntervalS"]), (True, False, 0))
+        self.assertEqual((f["ignorePerms"], f["modTimeWindowS"]), (True, 2))
         drive.take_control(st, "gs-psp")
         self.assertEqual(len(st.history), 1)       # already in hand: nothing rewritten
+
+    def test_server_folders_never_sync_permissions(self):
+        st = FakeST([{"id": "gs-psp", "ignorePerms": False, "modTimeWindowS": 0},
+                     {"id": "photos", "ignorePerms": False}])
+        st.folders = lambda: [dict(f) for f in st.f.values()]
+        drive.make_safe(st, {"gs-psp"})
+        self.assertEqual((st.f["gs-psp"]["ignorePerms"], st.f["gs-psp"]["modTimeWindowS"]), (True, 2))
+        self.assertFalse(st.f["photos"]["ignorePerms"])
 
     def test_a_joining_folder_is_left_alone(self):
         st = FakeST([{"id": "gs-new", "type": "receiveonly", "paused": False}])

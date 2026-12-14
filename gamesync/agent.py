@@ -308,6 +308,8 @@ def _listen_server():
                 time.sleep(60)
                 continue
             my_id = my_id or local.my_id()
+            drive.make_safe(server, set(STATE.folder_entries))
+            drive.make_safe(local, {cleanup.CATALOG_ID})
             for ev in server.events(since, ("LocalIndexUpdated", "RemoteIndexUpdated"), timeout=60):
                 since = max(since, ev.get("id", 0))
                 fid = (ev.get("data") or {}).get("folder")

@@ -481,6 +481,7 @@ class Applier:
         f = ctx.server.default_folder()
         f.update({"id": e["folder_id"], "label": e["name"], "path": a["server_path"],
                   "type": "sendreceive", "paused": False, "versioning": _versioning(),
+                  "ignorePerms": True, "modTimeWindowS": 2,
                   "devices": [{"deviceID": ctx.server_id}, {"deviceID": ctx.local_id}]})
         ctx.server.put_folder(f)
         ctx.server_folders[e["folder_id"]] = f
@@ -553,6 +554,7 @@ class Applier:
         f.update({"id": fid, "label": e["name"], "path": path, "paused": True,
                   "type": "receiveonly" if server_has_data else "sendreceive",
                   "versioning": _versioning(90), "fsWatcherEnabled": False, "rescanIntervalS": 0,
+                  "ignorePerms": True, "modTimeWindowS": 2,
                   "devices": [{"deviceID": ctx.local_id}, {"deviceID": ctx.server_id}]})
         ctx.local.put_folder(f)
         if _ignore_lines(e):
