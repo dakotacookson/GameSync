@@ -54,8 +54,9 @@ class AndroidRules(unittest.TestCase):
                     fh.write(text.replace("{S}", sd.replace("\\", "/")))
             with mock.patch.object(paths, "os_name", return_value="android"), \
                     mock.patch.dict(os.environ, {"EXTERNAL_STORAGE": sd}):
-                entries, _families = catalog.load()
-                by_id = {e["id"]: e for e in entries}
+                entries, _families = catalog.load_builtin()
+                by_id = {e["id"]: catalog.normalise(e) for e in entries}
+                self.assertTrue(catalog.catalog_dir().startswith(paths.expand(sd)))
                 for eid, rel in EXPECT.items():
                     r = detect.detect_entry(by_id[eid], None, osn="android")
                     self.assertEqual(r["state"], "found", eid)
@@ -63,6 +64,53 @@ class AndroidRules(unittest.TestCase):
                                      os.path.normcase(os.path.normpath(os.path.join(sd, rel))), eid)
                 # Nothing installed for these, so nothing is created.
                 for eid in ("psp", "ps2", "ps1-duckstation", "gamecube-eur"):
+                    self.assertEqual(detect.detect_entry(by_id[eid], None, osn="android")["state"],
+                                     "absent", eid)
+
+
+# Someone else's handheld: other forks, their own folder names, things one level down.
+OTHER_TREE = {
+    "Android/data/com.retroarch/files/retroarch.cfg": 'savefile_directory = "{S}/Emu/RA/saves"\n',
+    "Emu/RA/saves/Tetris.srm": "",
+    "Android/data/dev.eden.eden_emulator/files/nand/user/save/0000000000000000/"
+    "AAAABBBBCCCCDDDDEEEEFFFF00001111/0100000000010000/a": "",
+    "Emulation/citra/sdmc/Nintendo 3DS/x/y/title/00040000/00055D00/data/s": "",
+    "Android/data/org.dolphinemu.mmjr2/files/Config/Dolphin.ini": "",
+    "Android/data/org.dolphinemu.mmjr2/files/GC/USA/Card A/01-GZLE-gczelda.gci": "",
+    "Emulation/PPSSPP/PSP/SAVEDATA/ULUS10041/PARAM.SFO": "",
+    "Games/OOT/shipofharkinian.json": "",
+    "Games/OOT/Save/file1.sav": "",
+    "Random/USA/Card A/not-a-save.txt": "",            # no Dolphin.ini / Dusk config nearby
+}
+OTHER_EXPECT = {
+    "retroarch": "Emu/RA/saves",
+    "switch": "Android/data/dev.eden.eden_emulator/files/nand/user/save/0000000000000000/"
+              "AAAABBBBCCCCDDDDEEEEFFFF00001111",
+    "3ds": "Emulation/citra/sdmc/Nintendo 3DS",
+    "gamecube": "Android/data/org.dolphinemu.mmjr2/files/GC/USA",
+    "psp": "Emulation/PPSSPP/PSP/SAVEDATA",
+    "soh": "Games/OOT/Save",
+}
+
+
+class AndroidOtherLayouts(unittest.TestCase):
+    def test_found_by_shape(self):
+        with tempfile.TemporaryDirectory() as sd:
+            for rel, text in OTHER_TREE.items():
+                p = os.path.join(sd, rel)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w", encoding="utf-8") as fh:
+                    fh.write(text.replace("{S}", sd.replace("\\", "/")))
+            with mock.patch.object(paths, "os_name", return_value="android"), \
+                    mock.patch.dict(os.environ, {"EXTERNAL_STORAGE": sd}):
+                entries, _families = catalog.load_builtin()
+                by_id = {e["id"]: catalog.normalise(e) for e in entries}
+                for eid, rel in OTHER_EXPECT.items():
+                    r = detect.detect_entry(by_id[eid], None, osn="android")
+                    self.assertEqual(r["state"], "found", eid)
+                    self.assertEqual(os.path.normcase(os.path.normpath(r["path"])),
+                                     os.path.normcase(os.path.normpath(os.path.join(sd, rel))), eid)
+                for eid in ("dusk", "wii", "ds-melonds"):
                     self.assertEqual(detect.detect_entry(by_id[eid], None, osn="android")["state"],
                                      "absent", eid)
 

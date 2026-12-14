@@ -57,6 +57,20 @@
      {
       "path": "%SDCARD%/RetroArch/saves",
       "installed_if": "%SDCARD%/RetroArch"
+     },
+     {
+      "config": "%SDCARD%/Android/data/*retroarch*/files/retroarch.cfg",
+      "key": "savefile_directory"
+     },
+     {
+      "config": "%SDCARD%/RetroArch/retroarch.cfg",
+      "key": "savefile_directory"
+     },
+     {
+      "find": "RetroArch/saves",
+      "near": [
+       "../retroarch.cfg"
+      ]
      }
     ]
    },
@@ -142,6 +156,9 @@
      {
       "path": "%SDCARD%/Android/data/org.yuzu.yuzu_emu/files/nand/user/save/0000000000000000/*",
       "unverified": true
+     },
+     {
+      "find": "nand/user/save/0000000000000000/*"
      }
     ]
    },
@@ -234,6 +251,9 @@
      {
       "path": "%SDCARD%/lime3ds-emu/sdmc/Nintendo 3DS",
       "unverified": true
+     },
+     {
+      "find": "sdmc/Nintendo 3DS"
      }
     ]
    },
@@ -283,6 +303,12 @@
      {
       "path": "%SDCARD%/DraStic/backup",
       "unverified": true
+     },
+     {
+      "find": "backup",
+      "near": [
+       "../game_database.xml"
+      ]
      }
     ]
    },
@@ -364,6 +390,12 @@
      {
       "path": "%SDCARD%/dolphin-emu/GC/USA",
       "unverified": true
+     },
+     {
+      "find": "GC/USA",
+      "near": [
+       "../../Config/Dolphin.ini"
+      ]
      }
     ]
    },
@@ -414,6 +446,12 @@
      {
       "path": "%SDCARD%/Android/data/org.dolphinemu.dolphinemu/files/GC/EUR",
       "unverified": true
+     },
+     {
+      "find": "GC/EUR",
+      "near": [
+       "../../Config/Dolphin.ini"
+      ]
      }
     ]
    },
@@ -467,6 +505,12 @@
      {
       "path": "%SDCARD%/dolphin-emu/Wii/title",
       "unverified": true
+     },
+     {
+      "find": "Wii/title",
+      "near": [
+       "../../Config/Dolphin.ini"
+      ]
      }
     ]
    },
@@ -617,6 +661,10 @@
      {
       "path": "%SDCARD%/Android/data/xyz.nethersx2.android/files/memcards",
       "unverified": true
+     },
+     {
+      "path": "%SDCARD%/Android/data/*sx2*/files/memcards",
+      "unverified": true
      }
     ]
    },
@@ -738,6 +786,9 @@
      {
       "path": "%SDCARD%/Android/data/org.ppsspp.ppsspp/files/PSP/SAVEDATA",
       "unverified": true
+     },
+     {
+      "find": "PSP/SAVEDATA"
      }
     ]
    },
@@ -1018,6 +1069,12 @@
      {
       "path": "%SDCARD%/SOH/Save",
       "installed_if": "%SDCARD%/SOH/shipofharkinian.json"
+     },
+     {
+      "find": "Save",
+      "near": [
+       "../shipofharkinian.json"
+      ]
      }
     ]
    },
@@ -1152,6 +1209,13 @@
      {
       "path": "%SDCARD%/Dusk/JAP/Card A",
       "unverified": true
+     },
+     {
+      "find": "USA/Card A",
+      "near": [
+       "../../config.json",
+       "../../achievements.json"
+      ]
      }
     ]
    },

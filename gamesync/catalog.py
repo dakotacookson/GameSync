@@ -26,7 +26,7 @@ def catalog_dir():
     if paths.os_name() == "android":
         # Syncthing-Fork is a separate app and cannot see GameSync's private files, so the
         # synced catalog lives in shared storage.
-        d = "/storage/emulated/0/GameSync/catalog"
+        d = paths.expand("%SDCARD%/GameSync/catalog")
     else:
         d = os.path.join(paths.data_dir(), "catalog")
     os.makedirs(d, exist_ok=True)
@@ -49,8 +49,8 @@ def validate(entry):
         errs.append("at least one platform needs a save-location rule")
     for osn, rules in (plats or {}).items():
         for r in rules or []:
-            if not any(k in r for k in ("path", "exe", "config")):
-                errs.append(f"{osn}: each rule needs path, exe or config")
+            if not any(k in r for k in ("path", "exe", "config", "find")):
+                errs.append(f"{osn}: each rule needs path, exe, config or find")
             if "config" in r and "key" not in r:
                 errs.append(f"{osn}: a config rule needs a key")
     return errs

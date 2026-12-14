@@ -52,6 +52,11 @@ household-specific is discovered at runtime or stored in the user's own settings
 - **Catalog entries:** add to `builtin_catalog.json` with a `source` field saying how the path was verified.
   Mark unconfirmed paths `"unverified": true` (they only match folders that already exist). Give every entry a
   `meta` block (`reader`, `system`, and `game` for single-game ports).
+- **Every user's layout is different.** Don't rely on one person's folders: put exact paths first, then
+  rules that read the emulator's own settings (`config`), then `find` rules that recognise the save folder
+  by its shape wherever it is (Android: top of each storage drive, two levels down, and every
+  `Android/data/*/files`), with `near` files proving which app made it. Add a test tree for new layouts in
+  `tests/test_android.py`.
 - **User-visible text:** short, plain language; say what happens to the user's files.
 - **Secrets:** never commit API keys, Syncthing keys, signing keys or personal paths. The Android signing key
   lives outside the repo and in GitHub secrets.

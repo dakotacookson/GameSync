@@ -334,6 +334,19 @@ def _expand_globs(cands):
     return out
 
 
+def _find_roots():
+    """Storage searched by 'find' rules: on Android, internal storage plus every SD card or
+    USB drive; elsewhere nothing yet (desktop rules use install locations instead)."""
+    if paths.os_name() != "android":
+        return []
+    roots = [paths.expand("%SDCARD%")]
+    try:
+        roots += [os.path.join("/storage", d) for d in os.listdir("/storage") if d not in ("self", "emulated")]
+    except OSError:
+        pass
+    return [r for r in roots if r and os.path.isdir(r)]
+
+
 def eval_rule(rule, exe_index):
     out = _expand_globs(_eval_rule(rule, exe_index))
     for c in out:
@@ -367,6 +380,24 @@ def _eval_rule(rule, exe_index):
                 out.append({"path": _join(save, append), "installed": True, "via": via})
         return out
 
+    if "find" in rule:
+        # Recognise a save folder by its layout wherever the user put it: the top of each
+        # storage drive, up to two folders down, or inside any app's Android/data folder.
+        for root in _find_roots():
+            for pre in ("", "*", os.path.join("*", "*"), os.path.join("Android", "data", "*", "files")):
+                for m in glob.glob(os.path.join(root, pre, rule["find"])):
+                    m = os.path.normpath(m)
+                    if os.path.isdir(m) and all(os.path.exists(os.path.normpath(os.path.join(m, n)))
+                                                for n in rule.get("near", [])):
+                        out.append({"path": _join(m, append), "installed": True,
+                                    "via": f"recognised by its folder layout ({rule['find']})"})
+        return out
+
+    if "config" in rule and "*" in rule["config"] and "exe" not in rule:
+        for cfg in glob.glob(paths.expand(rule["config"]) or ""):
+            out += _eval_rule(dict(rule, config=cfg.replace("\\", "/")), exe_index)
+        return out
+
     if "config" in rule:
         cfg = paths.expand(rule["config"])
         value = read_config_value(cfg, rule["key"])
@@ -383,7 +414,7 @@ def _eval_rule(rule, exe_index):
             return out
         inst = paths.expand(rule.get("installed_if")) if rule.get("installed_if") else p
         installed = bool(inst and os.path.exists(inst))
-        if installed or os.path.isdir(p):
+        if installed or os.path.isdir(p) or "*" in p:      # a wildcard is matched just after
             out.append({"path": _join(p, append), "installed": True, "via": "standard location"})
     return out
 
