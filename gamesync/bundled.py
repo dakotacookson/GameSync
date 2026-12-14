@@ -31,6 +31,7 @@ _proc = None
 _supervisor = None
 _stopping = False
 configured = False                       # first_start_settings applied in this session
+_restarting = False                      # the supervisor is waiting to restart it
 
 
 def binary():
@@ -145,12 +146,41 @@ def _command(exe, b):
             "--log-max-size", str(5 * 1024 * 1024), "--log-max-old-files", "2"]
 
 
+def _env():
+    """Android starts apps without HOME or TMPDIR; Syncthing needs both (Syncthing-Fork sets them
+    too). They point inside the built-in Syncthing's own folder."""
+    env = dict(os.environ)
+    tmp = os.path.join(home(), "tmp")
+    os.makedirs(tmp, exist_ok=True)
+    if not env.get("HOME") or not os.path.isdir(env["HOME"]):
+        env["HOME"] = home()
+    if not env.get("TMPDIR") or not os.path.isdir(env["TMPDIR"]):
+        env["TMPDIR"] = tmp
+    env["STNOUPGRADE"] = "1"
+    return env
+
+
 def _launch(exe, b):
     global _proc
     extra = _hidden() if os.name == "nt" else {"start_new_session": True}   # one group to end
-    _proc = subprocess.Popen(_command(exe, b), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, **extra)
+    with open(os.path.join(home(), "syncthing-output.log"), "ab") as out:
+        _proc = subprocess.Popen(_command(exe, b), stdin=subprocess.DEVNULL, stdout=out,
+                                 stderr=subprocess.STDOUT, env=_env(), **extra)
     return _proc
+
+
+def last_lines(n=8):
+    """The end of Syncthing's own log (and its console output), to show why it stopped."""
+    out = []
+    for name in ("syncthing-output.log", "syncthing.log"):
+        try:
+            with open(os.path.join(home(), name), "rb") as fh:
+                fh.seek(0, 2)
+                fh.seek(max(0, fh.tell() - 4000))
+                out += [ln.decode("utf-8", "replace").strip() for ln in fh.read().splitlines()[-n:]]
+        except OSError:
+            continue
+    return [ln for ln in out if ln][-n:]
 
 
 def _supervise(exe, b, log):
@@ -166,10 +196,17 @@ def _supervise(exe, b, log):
             return
         delay = 2 if time.time() - started > 300 else min(delay * 2, 120)
         log(f"[syncthing] The built-in Syncthing stopped (code {p.returncode}); restarting in {delay}s")
+        for ln in last_lines():
+            log(f"[syncthing]   {ln}")
+        global _restarting
+        _restarting = True                        # ensure_running must not start a second copy
         time.sleep(delay)
-        if not _stopping:
-            with _lock:
-                _launch(exe, b)
+        try:
+            if not _stopping:
+                with _lock:
+                    _launch(exe, b)
+        finally:
+            _restarting = False
 
 
 def running():
@@ -193,6 +230,9 @@ def ensure_running(s=None, save=None, log=lambda m: None):
         b, _changed = credentials(s)
         if not running() and _ping(b):
             return f"http://127.0.0.1:{b['port']}", b["api_key"]   # still running from last time
+        if _restarting:
+            from .syncthing import Unreachable
+            raise Unreachable("The built-in Syncthing is restarting", who="this device")
         if not running():
             if not _port_is_ours(b):
                 b["port"] = free_port(b["port"])
