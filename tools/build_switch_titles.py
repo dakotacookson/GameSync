@@ -14,7 +14,7 @@ OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 
 
 def main():
-    req = urllib.request.Request(SRC, headers={"User-Agent": "GameSync title list builder"})
+    req = urllib.request.Request(SRC, headers={"User-Agent": "SaveFerry title list builder"})
     with urllib.request.urlopen(req, timeout=600) as r:
         data = json.load(r)
     titles = {}

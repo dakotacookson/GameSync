@@ -1,7 +1,13 @@
+<!-- SaveFerry's ship (assets/saveferry.svg), in the adaptive icon's 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="30" android:translateY="30" android:scaleX="2" android:scaleY="2">
-        <path android:fillColor="#FFFFFFFF"
-            android:pathData="M12,4V1L8,5l4,4V6c3.31,0 6,2.69 6,6 0,1.01 -0.25,1.97 -0.7,2.8l1.46,1.46C19.54,15.03 20,13.57 20,12c0,-4.42 -3.58,-8 -8,-8zM12,18c-3.31,0 -6,-2.69 -6,-6 0,-1.01 0.25,-1.97 0.7,-2.8L5.24,7.74C4.46,8.97 4,10.43 4,12c0,4.42 3.58,8 8,8v3l4,-4 -4,-4v3z" />
+    <group android:translateX="24" android:translateY="22" android:scaleX="2.5" android:scaleY="2.5">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M3.5,14.5h17l-2.6,4.6 -0.7,0.8H6.8l-0.7,-0.8z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M11.4,3h1.2v11.5h-1.2z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M13.2,4.6L19,13.3h-5.8z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M10.8,6.6v6.7H6.2z" />
+        <path android:fillColor="#FFF2C46D" android:pathData="M12.6,3l3,0.9 -3,0.9z" />
+        <path android:strokeColor="#BFFFFFFF" android:strokeWidth="0.95" android:strokeLineCap="round"
+            android:pathData="M3,21.6q0.9,-1.1 1.8,0t1.8,0 1.8,0 1.8,0 1.8,0 1.8,0 1.8,0 1.8,0 1.8,0 1.8,0" />
     </group>
 </vector>

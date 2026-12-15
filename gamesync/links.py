@@ -2,7 +2,7 @@
 reading 01-GZ2E-gczelda2.gci).
 
 Syncthing cannot sync one folder to two places on the same device, and hard links break
-because games replace their save files. So GameSync copies: when one app's copy changes,
+because games replace their save files. So SaveFerry copies: when one app's copy changes,
 the newest copy (UTC timestamps; future-dated files never win) is copied to the other apps
 on this device, after archiving what it replaces. Each app's folder is synced to the NAS
 as usual, so the other devices get the same save.
@@ -24,7 +24,7 @@ from .convert import ps2, sf64, sm64
 LINKS_FILE = "links.json"
 
 
-# Links the user makes are shared through the catalog (links.json). Links GameSync works out
+# Links the user makes are shared through the catalog (links.json). Links SaveFerry works out
 # itself depend on this device's own paths, so they stay on this device (links_auto.json);
 # every device works out its own.
 def _auto_path():

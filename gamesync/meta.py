@@ -27,7 +27,7 @@ from . import catalog, paths
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 OVERRIDES_FILE = "meta_overrides.json"
 LIBRARY_DIR = "library"                  # per-device snapshots inside the synced catalog folder
-UA = {"User-Agent": "GameSync (game save sync; https://github.com)"}
+UA = {"User-Agent": "SaveFerry (game save sync; https://github.com)"}
 
 # system id: (label, folder-name aliases, ROM extensions)
 SYSTEMS = {

@@ -1,14 +1,14 @@
-"""GameSync's own Syncthing, shipped inside the app, so nobody has to install Syncthing.
+"""SaveFerry's own Syncthing, shipped inside the app, so nobody has to install Syncthing.
 
 It runs hidden as a child process with its own settings folder and is only reachable by
-GameSync:
+SaveFerry:
   * its API and web page listen on 127.0.0.1 only (a hub lets approved devices reach its API
-    through GameSync's own port - see hub.py);
+    through SaveFerry's own port - see hub.py);
   * it has no web page: Syncthing's interface is replaced by a one-line note (no_page_dir), and
     behind that its login is a long random one nobody is shown;
-  * its address and API key are generated here and used by GameSync directly - nothing to copy.
-GameSync restarts it if it stops, never lets it update itself (the bundled version is pinned and
-checked when the app is built) and stops it when GameSync exits.
+  * its address and API key are generated here and used by SaveFerry directly - nothing to copy.
+SaveFerry restarts it if it stops, never lets it update itself (the bundled version is pinned and
+checked when the app is built) and stops it when SaveFerry exits.
 
 Usually there is one (DEVICE, folder data_dir/syncthing). A hub that also plays games runs two:
 the hub's (data_dir/hub-syncthing, syncing on 22000 like any hub) and this computer's own device
@@ -31,8 +31,8 @@ from . import paths
 
 VERSION = "v2.2.0"                       # the version CI bundles (see .github/workflows)
 GUI_PORT = 8385                          # never 8384: that is a separate Syncthing's default
-NO_PAGE = ("<!DOCTYPE html><title>GameSync</title><p>This Syncthing is part of GameSync and has no "
-           "web page. Open GameSync instead.</p>")
+NO_PAGE = ("<!DOCTYPE html><title>SaveFerry</title><p>This Syncthing is part of SaveFerry and has no "
+           "web page. Open SaveFerry instead.</p>")
 
 
 def binary():
@@ -86,7 +86,7 @@ def _generate(exe, b):
 def no_page_dir(h=None):
     """Syncthing's web page is replaced by a one-line note: its interface starts from index.html,
     so with that file swapped (through Syncthing's own --debug-gui-assets-dir option, the official
-    program unmodified) the interface never loads. The API GameSync uses is unaffected."""
+    program unmodified) the interface never loads. The API SaveFerry uses is unaffected."""
     d = os.path.join(h or DEVICE.home(), "no-web-page")
     for sub in ("", "default"):
         os.makedirs(os.path.join(d, sub), exist_ok=True)
@@ -164,7 +164,7 @@ class Instance:
 
     def credentials(self, s=None):
         """Port, API key and locked web-page login: made once, under a lock, and kept in a
-        private file of their own (never synced, never shown), so two parts of GameSync starting
+        private file of their own (never synced, never shown), so two parts of SaveFerry starting
         at the same moment always agree on them. Returns (creds, changed)."""
         with self.cred_lock:
             try:
@@ -253,7 +253,7 @@ class Instance:
         return os.path.isfile(self.cred_path()) and _ping(self.credentials()[0])
 
     def _port_is_ours(self, b):
-        """The saved port is free, or our own Syncthing already answers there (GameSync restarted
+        """The saved port is free, or our own Syncthing already answers there (SaveFerry restarted
         while its Syncthing kept running)."""
         try:
             if free_port(b["port"]) == b["port"]:
@@ -267,7 +267,7 @@ class Instance:
         mod = sys.modules[__name__]
         exe = mod.binary()
         if not exe:
-            raise FileNotFoundError("this GameSync build has no built-in Syncthing")
+            raise FileNotFoundError("this SaveFerry build has no built-in Syncthing")
         with self.lock, _port_lock:
             b, _changed = self.credentials(s)
             others = {i.port_in_use for i in (DEVICE, HUB_WITH_GAMES) if i is not self and i.port_in_use}
@@ -340,7 +340,7 @@ def instance_for_hub(s):
 
 def first_start_settings(st, device_on_hub=False):
     """Once it answers: no usage-report prompt, no crash reports, no self-updates, and the safe
-    folder defaults every GameSync folder uses. device_on_hub: this computer's own Syncthing on a
+    folder defaults every SaveFerry folder uses. device_on_hub: this computer's own Syncthing on a
     hub that also plays games - it talks only to its own hub, so it listens on 127.0.0.1:22001
     and announces nothing (the hub has 22000 and the network)."""
     opts = st._req("GET", "/rest/config/options")
@@ -364,7 +364,7 @@ def stop_all():
             inst.stop()
 
 
-# The usual (device) Syncthing, as module functions - what most of GameSync calls.
+# The usual (device) Syncthing, as module functions - what most of SaveFerry calls.
 def home():
     return DEVICE.home()
 
@@ -403,7 +403,7 @@ def resolve_mode(s, existing_found):
     """'existing' or 'builtin' for this device. The setting is "auto" (default), "builtin" or
     "existing". Auto uses a separate Syncthing when there is one, the built-in one otherwise -
     and remembers its answer, so a separate Syncthing that is merely slow to start after a reboot
-    never makes GameSync start a second one beside it."""
+    never makes SaveFerry start a second one beside it."""
     mode = s.get("syncthing_mode", "auto")
     if mode in ("builtin", "existing"):
         return mode

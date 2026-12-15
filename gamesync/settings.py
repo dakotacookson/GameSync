@@ -16,8 +16,8 @@ DEFAULTS = {
     # Share the server's address and API key with the household's other devices through the
     # synced catalog folder, so they connect without typing it (off unless the user turns it on).
     "share_server": False,
-    "remove_unused_folders": True,   # GameSync owns Syncthing: unused folders are removed
-    "gamesync_drives_sync": True,    # folders stay paused; GameSync opens each sync window
+    "remove_unused_folders": True,   # SaveFerry owns Syncthing: unused folders are removed
+    "gamesync_drives_sync": True,    # folders stay paused; SaveFerry opens each sync window
     "sync_check_s": 900,             # safety check; saves are collected the moment the server has them
     # Which Syncthing this device uses: "auto" (a separate one if there is one, else the
     # built-in one), "builtin" or "existing" (SyncTrayzor, a normal install, Syncthing-Fork).

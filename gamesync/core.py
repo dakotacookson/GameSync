@@ -8,7 +8,7 @@ import time
 from . import bundled, catalog, engine, paths, settings as settings_mod
 from .syncthing import Syncthing, SyncthingError, Unreachable, find_local
 
-LOG_FILE = os.path.join(paths.data_dir(), "gamesync.log")
+LOG_FILE = os.path.join(paths.data_dir(), "saveferry.log")
 _lock = threading.Lock()
 
 
@@ -35,7 +35,7 @@ def connect(s=None):
     """(this device's Syncthing, the server's Syncthing or None, settings).
 
     This device's Syncthing is either a separate one the user already has (SyncTrayzor, a normal
-    install, Syncthing-Fork, or one given by address and key) or GameSync's built-in one; see
+    install, Syncthing-Fork, or one given by address and key) or SaveFerry's built-in one; see
     bundled.resolve_mode. A separate one that is not answering is waited for, never replaced."""
     s = s or settings_mod.load()
     local = None
@@ -130,7 +130,7 @@ def share_server_connection(p, s):
         same = False
     if not same:
         catalog._write_json(path, data)
-        log("Shared the server connection with your other devices (through the GameSync catalog)")
+        log("Shared the server connection with your other devices (through the SaveFerry catalog)")
     try:
         f = ctx.server.folder(catalog.CATALOG_FOLDER_ID)
     except SyncthingError:
@@ -140,11 +140,11 @@ def share_server_connection(p, s):
     if new:
         f["devices"] += [{"deviceID": d["deviceID"]} for d in new]
         ctx.server.put_folder(f)
-        log("Offered the GameSync catalog to " + ", ".join(d.get("name") or d["deviceID"][:7] for d in new))
+        log("Offered the SaveFerry catalog to " + ", ".join(d.get("name") or d["deviceID"][:7] for d in new))
 
 
 def bootstrap_server(s):
-    """On a device without server details: accept the GameSync catalog when a connected device
+    """On a device without server details: accept the SaveFerry catalog when a connected device
     offers it, then take the server's address and key from it. Returns a status for the UI."""
     path = os.path.join(catalog.catalog_dir(), catalog.SERVER_FILE)
     try:
@@ -166,11 +166,11 @@ def bootstrap_server(s):
     if not offers:
         return "no offer"
     f = local.default_folder()
-    f.update({"id": catalog.CATALOG_FOLDER_ID, "label": "GameSync catalog", "path": catalog.catalog_dir(),
+    f.update({"id": catalog.CATALOG_FOLDER_ID, "label": "SaveFerry catalog", "path": catalog.catalog_dir(),
               "type": "sendreceive", "devices": [{"deviceID": local.my_id()}] +
               [{"deviceID": dev} for dev in offers]})
     local.put_folder(f)
-    log("Accepted the GameSync catalog from your server; waiting for its details to arrive")
+    log("Accepted the SaveFerry catalog from your server; waiting for its details to arrive")
     return "waiting"
 
 
@@ -205,7 +205,7 @@ def apply_plan(p, only=None):
             outcomes[r["id"]] = "done"
         except Unreachable as ex:
             # Something went offline mid-way: stop here; the next scan picks up where this left off.
-            log(f"[{r['id']}] Paused: {ex.who} went offline. GameSync continues when it is back.")
+            log(f"[{r['id']}] Paused: {ex.who} went offline. SaveFerry continues when it is back.")
             outcomes[r["id"]] = "waiting"
             break
         except (SyncthingError, OSError) as ex:

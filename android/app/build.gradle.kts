@@ -1,4 +1,4 @@
-// GameSync for Android: the same Python engine and web UI as the desktop app,
+// SaveFerry for Android: the same Python engine and web UI as the desktop app,
 // run by Chaquopy inside a foreground service, shown in a WebView.
 plugins {
     id("com.android.application")

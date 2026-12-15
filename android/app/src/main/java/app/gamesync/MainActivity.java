@@ -19,7 +19,7 @@ import android.webkit.WebViewClient;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-/** Shows the GameSync interface, which the background service serves on 127.0.0.1. */
+/** Shows the SaveFerry interface, which the background service serves on 127.0.0.1. */
 public class MainActivity extends Activity {
     private static final String UI = "http://127.0.0.1:8765/";
     private WebView web;
@@ -34,8 +34,8 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient());
         web.setBackgroundColor(0xFF0F1016);
-        web.loadData("<body style='background:#0f1016;color:#aab;font-family:sans-serif;"
-                + "display:flex;align-items:center;justify-content:center;height:90vh'>Starting GameSync…</body>",
+        web.loadData("<body style='background:#0a131c;color:#aab;font-family:sans-serif;"
+                + "display:flex;align-items:center;justify-content:center;height:90vh'>Starting SaveFerry…</body>",
                 "text/html", "utf-8");
         setContentView(web);
 
@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         askBattery();
     }
 
-    /** GameSync decides when saves move, so Android's battery saver must not hold it back while
+    /** SaveFerry decides when saves move, so Android's battery saver must not hold it back while
      *  the screen is off. Asked once the file access is sorted, and at most once a day after "Not now". */
     private void askBattery() {
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
@@ -61,8 +61,8 @@ public class MainActivity extends Activity {
         if (now - prefs.getLong("battery_asked", 0) < 24L * 3600 * 1000) return;
         prefs.edit().putLong("battery_asked", now).apply();
         new AlertDialog.Builder(this)
-                .setTitle("Let GameSync run in the background")
-                .setMessage("GameSync moves your saves between devices, even while the screen is off. "
+                .setTitle("Let SaveFerry run in the background")
+                .setMessage("SaveFerry moves your saves between devices, even while the screen is off. "
                         + "Android's battery saver can pause it until you wake the device. "
                         + "Choose \"Allow\" on the next screen so saves keep moving.")
                 .setPositiveButton("Continue", (d, w) -> {
@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
             if (!Environment.isExternalStorageManager()) {
                 new AlertDialog.Builder(this)
                         .setTitle("Allow access to your files")
-                        .setMessage("GameSync looks for emulator saves on your storage and SD cards. "
+                        .setMessage("SaveFerry looks for emulator saves on your storage and SD cards. "
                                 + "Turn on \"Allow access to manage all files\" on the next screen.")
                         .setPositiveButton("Continue", (d, w) -> startActivity(new Intent(
                                 Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -118,8 +118,8 @@ public class MainActivity extends Activity {
                 } else if (attempt < 120) {
                     main.postDelayed(() -> waitForEngine(attempt + 1), 500);
                 } else {
-                    web.loadData("<body style='background:#0f1016;color:#e88;font-family:sans-serif;padding:24px'>"
-                            + "GameSync could not start. Close the app and open it again.</body>",
+                    web.loadData("<body style='background:#0a131c;color:#e88;font-family:sans-serif;padding:24px'>"
+                            + "SaveFerry could not start. Close the app and open it again.</body>",
                             "text/html", "utf-8");
                 }
             });

@@ -96,7 +96,7 @@ def main(argv=None):
             stream.reconfigure(encoding="utf-8")
         except (AttributeError, ValueError):
             pass
-    ap = argparse.ArgumentParser(prog="gamesync")
+    ap = argparse.ArgumentParser(prog="saveferry")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("setup")
     p.add_argument("--server-url"); p.add_argument("--server-key")

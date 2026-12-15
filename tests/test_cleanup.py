@@ -1,4 +1,4 @@
-"""GameSync owns Syncthing: unused folders are removed, files never touched (fake Syncthings)."""
+"""SaveFerry owns Syncthing: unused folders are removed, files never touched (fake Syncthings)."""
 import json
 import os
 import shutil

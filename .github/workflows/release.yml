@@ -1,4 +1,4 @@
-# Every push to main: test, build GameSync for Windows (exe), Linux (x86_64 and arm64 tar.gz)
+# Every push to main: test, build SaveFerry for Windows (exe), Linux (x86_64 and arm64 tar.gz)
 # and Android (apk), each with Syncthing built in, and publish them as a new GitHub release.
 # Version = <VERSION file>.<build number>. Syncthing is fetched at build time by
 # tools/fetch_syncthing.py, which refuses any file whose SHA-256 differs from the pinned value.
@@ -42,27 +42,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build GameSync.exe
+      - name: Build SaveFerry.exe
         shell: bash
         run: |
           echo "VERSION = \"$VERSION\"" > gamesync/_version.py
           python tools/fetch_syncthing.py windows-amd64 build/syncthing
           python -m pip install --upgrade pyinstaller
-          python -m PyInstaller --noconfirm --onefile --windowed --name GameSync \
+          python -m PyInstaller --noconfirm --onefile --windowed --name SaveFerry --icon assets/saveferry.ico \
             --add-binary "build/syncthing/syncthing.exe;syncthing" \
             --add-data "licenses;licenses" --add-data "LICENSE;." --add-data "NOTICE;." \
             --add-data "gamesync/ui;gamesync/ui" \
             --add-data "gamesync/builtin_catalog.json;gamesync" \
             --add-data "gamesync/data;gamesync/data" \
             gamesync_app.py
-          mv dist/GameSync.exe "dist/GameSync-$VERSION-windows.exe"
+          mv dist/SaveFerry.exe "dist/SaveFerry-$VERSION-windows.exe"
       - name: Check the exe starts
         shell: bash
-        run: ./dist/GameSync-$VERSION-windows.exe --help
+        run: ./dist/SaveFerry-$VERSION-windows.exe --help
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/GameSync-*-windows.exe
+          path: dist/SaveFerry-*-windows.exe
 
   linux:
     needs: test
@@ -82,12 +82,12 @@ jobs:
       VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build gamesync for Linux
+      - name: Build saveferry for Linux
         run: |
           echo "VERSION = \"$VERSION\"" > gamesync/_version.py
           python tools/fetch_syncthing.py ${{ matrix.syncthing }} build/syncthing
           python -m pip install --upgrade pyinstaller
-          python -m PyInstaller --noconfirm --onefile --name gamesync \
+          python -m PyInstaller --noconfirm --onefile --name saveferry \
             --add-binary "build/syncthing/syncthing:syncthing" \
             --add-data "licenses:licenses" --add-data "LICENSE:." --add-data "NOTICE:." \
             --add-data "gamesync/ui:gamesync/ui" \
@@ -96,13 +96,13 @@ jobs:
             gamesync_app.py
       - name: Check it starts, and needs no newer glibc than 2.31
         run: |
-          ./dist/gamesync --help
+          ./dist/saveferry --help
           ldd --version | head -1
       - name: Package
         run: |
-          P="GameSync-$VERSION-linux-${{ matrix.arch }}"
+          P="SaveFerry-$VERSION-linux-${{ matrix.arch }}"
           mkdir -p "pkg/$P" dist-out
-          cp dist/gamesync tools/gamesync.service LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md "pkg/$P/"
+          cp dist/saveferry tools/saveferry.service LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md "pkg/$P/"
           cp -r licenses "pkg/$P/"
           tar -C pkg -czf "dist-out/$P.tar.gz" "$P"
       - uses: actions/upload-artifact@v4
@@ -137,7 +137,7 @@ jobs:
           else
             echo "::warning::No ANDROID_KEYSTORE_B64 secret: the APK is debug-signed and cannot update an installed copy."
           fi
-      - name: Build GameSync.apk
+      - name: Build SaveFerry.apk
         env:
           GAMESYNC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           GAMESYNC_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -148,11 +148,11 @@ jobs:
           gradle -p android assembleRelease --no-daemon \
             -PversionName="$VERSION" -PversionCode="${{ github.run_number }}"
           mkdir -p dist
-          cp android/app/build/outputs/apk/release/app-release.apk "dist/GameSync-$VERSION-android.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/SaveFerry-$VERSION-android.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android
-          path: dist/GameSync-*-android.apk
+          path: dist/SaveFerry-*-android.apk
 
   release:
     needs: [test, windows, linux, android]
@@ -170,5 +170,5 @@ jobs:
           gh release create "v$VERSION" dist/* \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
-            --title "GameSync $VERSION" \
+            --title "SaveFerry $VERSION" \
             --generate-notes

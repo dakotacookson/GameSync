@@ -14,7 +14,7 @@ import android.util.Log;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
-/** Runs the GameSync engine (Python) in the background, with its local web UI on 127.0.0.1:8765. */
+/** Runs the SaveFerry engine (Python) in the background, with its local web UI on 127.0.0.1:8765. */
 public class GameSyncService extends Service {
     private static final String CHANNEL = "gamesync";
     private static volatile boolean running = false;
@@ -27,7 +27,7 @@ public class GameSyncService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, CHANNEL)
-                .setContentTitle("GameSync")
+                .setContentTitle("SaveFerry")
                 .setContentText("Keeping your saves in sync")
                 .setSmallIcon(R.drawable.ic_sync)
                 .setContentIntent(open)
@@ -55,7 +55,7 @@ public class GameSyncService extends Service {
             try {
                 Python.getInstance().getModule("gamesync.android_main").callAttr("start", dataDir, syncthingBin);
             } catch (Throwable e) {
-                Log.e("GameSync", "engine stopped", e);
+                Log.e("SaveFerry", "engine stopped", e);
             } finally {
                 running = false;
             }
@@ -64,7 +64,7 @@ public class GameSyncService extends Service {
         t.start();
     }
 
-    /** Installed apps, one package name per line, so GameSync can tell an app that is not installed
+    /** Installed apps, one package name per line, so SaveFerry can tell an app that is not installed
      *  from one whose saves Android keeps private (Android/data is closed to other apps since 11). */
     private void writeInstalledPackages(String dataDir) {
         try {
@@ -78,7 +78,7 @@ public class GameSyncService extends Service {
             }
             tmp.renameTo(new java.io.File(dataDir, "android_packages.txt"));
         } catch (Exception e) {
-            Log.w("GameSync", "could not list installed apps", e);
+            Log.w("SaveFerry", "could not list installed apps", e);
         }
     }
 

@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Guidance for AI coding agents and contributors working on GameSync.
+Guidance for AI coding agents and contributors working on SaveFerry.
 
 ## What this project is
 
-GameSync is a background app that configures **Syncthing** so game saves sync automatically between a user's
+SaveFerry is a background app that configures **Syncthing** so game saves sync automatically between a user's
 devices and an always-on Syncthing server. It must work for **anyone** using Syncthing, on any drive layout:
 never hard-code a particular user's paths, IP addresses, device names, folder IDs or NAS layout. Anything
 household-specific is discovered at runtime or stored in the user's own settings / synced catalog.
@@ -23,16 +23,17 @@ household-specific is discovered at runtime or stored in the user's own settings
 | `gamesync/meta.py` | Game library: ROM and save scanning, ID readers, title/cover providers, merging, Fix match |
 | `gamesync/links.py` | Shared saves between apps on one device: links come from the library's grouping (same game, same region), newest wins, converted when formats differ, every write read back and checked. Xbox 360 recompilations (meta `x360`: title + file) link as plain copies with save containers Xenia already made |
 | `gamesync/convert/` | Save converters. Each format converts to a common raw form and back; nothing is written unless the source passes its game's checks, the round trip is exact and the result passes the checks again. `n64.py` (chips, RetroArch .srm), `zelda.py` (OoT/MM slots, SoH/2Ship JSON), `ps2.py` (PS2 memory cards, Jak banks), `sm64.py` (Super Mario 64 cartridge order vs Ghostship's little-endian default.sav; the byte order is read from each file's save markers), `sf64.py` (Star Fox 64 cartridge vs Starship's PC-order medal values and checksum), `structs.py` (one schema reads and writes a layout) |
-| `gamesync/bundled.py` | The built-in Syncthing: runs hidden, reachable only by GameSync (127.0.0.1, random API key, web page locked), restarted if it stops, stopped through its API. `resolve_mode` keeps a separate Syncthing (SyncTrayzor, normal install, Syncthing-Fork) when there is one and remembers the choice. `Instance`: a hub that also plays games runs two (`DEVICE` and `HUB_WITH_GAMES`, see `instance_for_hub`) |
-| `gamesync/drive.py` | GameSync drives syncing: save folders stay paused (no Syncthing rescans or watcher); GameSync converts while paused, then opens short sync windows when a save has finished changing, the moment the server holds a save from another device (its event stream), and every 15 minutes as a safety check |
-| `gamesync/hub.py` | Hub mode: this machine's built-in Syncthing keeps every device's saves. LAN discovery (UDP 21089), join queue and approval, per-device keys swapped for the real API key in a pass-through (HTTPS 8766; stop/restart/config reads blocked), device-side join (`start_join`/`poll_join`), `gamesync hub` CLI/TUI, a password-protected web page on the same port, member pruning, and Docker storage detection |
-| `gamesync/cleanup.py` | GameSync owns Syncthing: each device reports the folders it uses; folders no GameSync device uses are removed (files never touched); `prune_devices` forgets Syncthing devices no longer part of the setup |
+| `gamesync/bundled.py` | The built-in Syncthing: runs hidden, reachable only by SaveFerry (127.0.0.1, random API key, web page locked), restarted if it stops, stopped through its API. `resolve_mode` keeps a separate Syncthing (SyncTrayzor, normal install, Syncthing-Fork) when there is one and remembers the choice. `Instance`: a hub that also plays games runs two (`DEVICE` and `HUB_WITH_GAMES`, see `instance_for_hub`) |
+| `gamesync/drive.py` | SaveFerry drives syncing: save folders stay paused (no Syncthing rescans or watcher); SaveFerry converts while paused, then opens short sync windows when a save has finished changing, the moment the server holds a save from another device (its event stream), and every 15 minutes as a safety check |
+| `gamesync/hub.py` | Hub mode: this machine's built-in Syncthing keeps every device's saves. LAN discovery (UDP 21089), join queue and approval, per-device keys swapped for the real API key in a pass-through (HTTPS 8766; stop/restart/config reads blocked), device-side join (`start_join`/`poll_join`), `saveferry hub` CLI/TUI, a password-protected web page on the same port, member pruning, and Docker storage detection |
+| `gamesync/hubstats.py` | The hub's live numbers and activity list, read from its own Syncthing (connections, completion, folder status, event stream); shown in the app's Hub view and the hub's web page |
+| `gamesync/cleanup.py` | SaveFerry owns Syncthing: each device reports the folders it uses; folders no SaveFerry device uses are removed (files never touched); `prune_devices` forgets Syncthing devices no longer part of the setup |
 | `gamesync/agent.py` | Background loop + local web server (127.0.0.1) + API used by the UI |
 | `gamesync/ui/index.html` | The whole UI: one file, no build step, no external assets |
 | `gamesync/android_main.py`, `android/` | Android app: Chaquopy runs the same Python engine; a WebView shows the same UI |
 | `gamesync_app.py` | Entry point for the PyInstaller Windows and Linux builds |
 | `tools/fetch_syncthing.py` | Fetches the Syncthing that releases embed (official builds; Android: Syncthing-Fork's build of the same version) and refuses any file whose SHA-256 differs from the pinned value |
-| `tools/gamesync.service` | systemd user service shipped in the Linux release |
+| `tools/saveferry.service` | systemd user service shipped in the Linux release |
 | `tests/` | Offline unit tests (`python -m unittest discover -s tests`) |
 | `tools/live_selftest.py` | Live end-to-end test against a real Syncthing + server (creates and removes a throwaway folder) |
 | `tools/build_switch_titles.py` | Rebuilds `gamesync/data/switch_titles.json.gz` from blawar/titledb |
@@ -56,6 +57,11 @@ household-specific is discovered at runtime or stored in the user's own settings
 
 ## Conventions
 
+- **Naming:** the app is **SaveFerry** (formerly GameSync) in everything people see. Internal identifiers keep
+  the old name on purpose, because installed copies and synced folders depend on them: the Python package
+  `gamesync`, the Android application ID `app.gamesync` and its `GameSyncService`, the `X-GameSync` /
+  `X-GameSync-Hub` headers, `gamesync-hub` in hub discovery, `GAMESYNC_*` environment variables, Syncthing
+  folder IDs and the `GameSyncServer` device label. `paths.OLD_APP_NAME` moves the old data folder on first start.
 - **Python standard library only** (it runs unmodified in the Windows exe, on Linux, and inside Android via
   Chaquopy). No new dependencies without a strong reason.
 - **Python 3.10+.** Keep functions small; comments explain *why*.
@@ -70,7 +76,7 @@ household-specific is discovered at runtime or stored in the user's own settings
   `Android/data/*/files`), with `near` files proving which app made it. Add a test tree for new layouts in
   `tests/test_android.py`.
 - **User-visible text:** short, plain language; say what happens to the user's files.
-- **Licensing:** GameSync is Apache-2.0. Syncthing (MPL-2.0) is embedded unmodified; keep
+- **Licensing:** SaveFerry is Apache-2.0. Syncthing (MPL-2.0) is embedded unmodified; keep
   `licenses/MPL-2.0-syncthing.txt`, `NOTICE` and the Syncthing section of `THIRD_PARTY_NOTICES.md` current
   (version and source link) whenever the bundled version changes.
 - **Secrets:** never commit API keys, Syncthing keys, signing keys or personal paths. The Android signing key

@@ -1,8 +1,8 @@
-"""GameSync drives syncing; Syncthing only carries the files.
+"""SaveFerry drives syncing; Syncthing only carries the files.
 
 On this device every game save folder is kept paused in Syncthing, with its own rescans and
 change watcher off (rescanIntervalS 0, fsWatcherEnabled false), so Syncthing never moves anything
-by itself. GameSync opens a short sync window - unpause, scan, upload and download until the
+by itself. SaveFerry opens a short sync window - unpause, scan, upload and download until the
 folder is in step with the other devices, pause again - when a save here has finished changing,
 and every minute to collect saves from other devices. Conversions between apps run only while
 the folders are paused: Syncthing never sends a save a game or a converter is still writing, and
@@ -14,7 +14,7 @@ import time
 
 from .syncthing import SyncthingError
 
-# Every GameSync folder, on every device and the server: permissions are never synced (Windows and
+# Every SaveFerry folder, on every device and the server: permissions are never synced (Windows and
 # Android have none to give, so a Linux server would stamp its own and record that as an edit),
 # and times within 2 s count as equal (network drives and FAT/exFAT round them). Without this a
 # server re-versions files it receives, and its "edit" beats a real delete from another device.
@@ -31,7 +31,7 @@ def signature(path):
         dirs[:] = [d for d in dirs if not d.startswith(".st")]
         for f in files:
             if f.startswith((".syncthing.", "~syncthing~")) or f.endswith(".gamesync-tmp"):
-                continue                          # Syncthing's or GameSync's half-written files
+                continue                          # Syncthing's or SaveFerry's half-written files
             try:
                 st = os.stat(os.path.join(root, f))
             except OSError:
@@ -42,7 +42,7 @@ def signature(path):
 
 def take_control(local, fid):
     """Pause the folder and switch off Syncthing's own scanning. Returns the folder, or None for
-    one GameSync must not drive yet (still joining: receive-only)."""
+    one SaveFerry must not drive yet (still joining: receive-only)."""
     f = local.folder(fid)
     if not f or f.get("type") != "sendreceive":
         return None
@@ -54,7 +54,7 @@ def take_control(local, fid):
 
 
 def make_safe(st, fids):
-    """Apply SAFE to these folders on a Syncthing that GameSync does not drive (the server)."""
+    """Apply SAFE to these folders on a Syncthing that SaveFerry does not drive (the server)."""
     for f in st.folders():
         if f["id"] in fids and any(f.get(k) != v for k, v in SAFE.items()):
             f.update(SAFE)
@@ -62,7 +62,7 @@ def make_safe(st, fids):
 
 
 def release(local, fid):
-    """Hand the folder back to Syncthing (when the user turns GameSync's driving off)."""
+    """Hand the folder back to Syncthing (when the user turns SaveFerry's driving off)."""
     f = local.folder(fid)
     if f and (f.get("paused") or not f.get("fsWatcherEnabled") or not f.get("rescanIntervalS")):
         f.update({"fsWatcherEnabled": True, "paused": False, "rescanIntervalS": 3600})

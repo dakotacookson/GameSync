@@ -1,6 +1,6 @@
-"""End-to-end test on a real GameSync setup. Run by maintainers only, never in CI.
+"""End-to-end test on a real SaveFerry setup. Run by maintainers only, never in CI.
 
-It talks to the running GameSync apps, so set up every device first. It never edits a real save:
+It talks to the running SaveFerry apps, so set up every device first. It never edits a real save:
 it moves one small probe file through a shared save folder, deletes it again, and checks the rest
 read-only (pausing, the same save on every device, linked saves agreeing).
 
@@ -8,7 +8,7 @@ Run it:
     set GAMESYNC_E2E=1
     python -m unittest e2e.test_real_setup -v
 
-It needs e2e.json in GameSync's data folder (%APPDATA%\\GameSync on Windows). That file stays on
+It needs e2e.json in SaveFerry's data folder (%APPDATA%\\SaveFerry on Windows). That file stays on
 your machine and must never be committed:
     {
       "devices": [

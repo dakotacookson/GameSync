@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GameSync</title>
+<title>SaveFerry</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><defs><linearGradient id='sea' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%230b2f48'/><stop offset='1' stop-color='%2313a5b3'/></linearGradient></defs><rect width='24' height='24' rx='5.3' fill='url%28%23sea%29'/><g fill='%23fff'><path d='M3.5 14.5h17l-2.6 4.6-.7.8H6.8l-.7-.8z'/><path d='M11.4 3h1.2v11.5h-1.2z'/><path d='M13.2 4.6 19 13.3h-5.8z'/><path d='M10.8 6.6v6.7H6.2z'/></g><path d='M12.6 3l3 .9-3 .9z' fill='%23f2c46d'/><path d='M3 21.6q.9-1.1 1.8 0t1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0' fill='none' stroke='%23fff' stroke-opacity='.75' stroke-width='.95' stroke-linecap='round'/></svg>">
 <style>
 :root{
-  --bg:#0e1015; --panel:#151821; --card:#1b1f2a; --card2:#20252f; --line:#2a303c; --line2:#343b49;
-  --text:#e8eaf0; --muted:#9aa3b4; --faint:#6c7487;
-  --accent:#7c6cff; --accent2:#9a8cff; --accent-bg:rgba(124,108,255,.14);
+  --bg:#0a131c; --panel:#0e1a25; --card:#13212d; --card2:#182836; --line:#213345; --line2:#2b4052;
+  --text:#e6eef4; --muted:#94a8b9; --faint:#62788b;
+  --accent:#1ba8b5; --accent2:#5fd6dc; --accent-bg:rgba(27,168,181,.14);
   --ok:#35c98a; --ok-bg:rgba(53,201,138,.13); --warn:#f2a33a; --warn-bg:rgba(242,163,58,.13);
   --bad:#ff5d7a; --bad-bg:rgba(255,93,122,.13); --info:#4cb8ff; --info-bg:rgba(76,184,255,.12);
   --r:14px; --r-sm:10px;
@@ -21,20 +22,21 @@ body{background:var(--bg);color:var(--text);font:14px/1.5 var(--font);display:fl
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--accent2)}
 ::selection{background:var(--accent-bg)}
-::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#2b3140;border-radius:10px;border:2px solid var(--bg)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#24384a;border-radius:10px;border:2px solid var(--bg)}
 
 /* sidebar */
 .sidebar{width:236px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 12px}
 .brand{display:flex;align-items:center;gap:10px;padding:4px 10px 22px}
-.brand .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#7c6cff,#4cb8ff);display:grid;place-items:center;box-shadow:0 6px 18px rgba(124,108,255,.35)}
-.brand b{font-size:17px;letter-spacing:.2px}
+.brand .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#0b2f48,#13a5b3);display:grid;place-items:center;box-shadow:0 6px 18px rgba(27,168,181,.35)}
+.brand b{font-size:17px;letter-spacing:.3px}
+.brand .logo svg{display:block}
 .brand small{display:block;color:var(--faint);font-size:11.5px;margin-top:-2px}
 .nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;margin:2px 0;border-radius:10px;color:var(--muted);text-decoration:none;cursor:pointer;font-weight:500}
-.nav a:hover{background:#1c2029;color:var(--text)}
+.nav a:hover{background:#172533;color:var(--text)}
 .nav a.on{background:var(--accent-bg);color:#fff}
 .nav a.on svg{color:var(--accent2)}
 .nav .count{margin-left:auto;background:var(--warn);color:#1b1200;font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;line-height:18px}
-.side-foot{margin-top:auto;padding:12px 10px 2px;border-top:1px solid var(--line)}
+.side-foot{margin-top:auto;padding:20px 10px 2px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='10'%3E%3Cpath d='M0 5q5-4 10 0t10 0 10 0 10 0' fill='none' stroke='%232b4052' stroke-opacity='1' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x 0 0/40px 10px}
 .conn{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:6px 0}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
 .dot.ok{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
@@ -63,12 +65,12 @@ main{flex:1;overflow:auto}
 
 /* buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line2);background:var(--card2);padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:550;white-space:nowrap;transition:background .12s,border-color .12s,transform .05s}
-.btn:hover{background:#262c38;border-color:#414a5b}
+.btn:hover{background:#1d2e3d;border-color:#3a5266}
 .btn:active{transform:translateY(1px)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(124,108,255,.3)}
-.btn.primary:hover{background:#6c5cf2}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(27,168,181,.3)}
+.btn.primary:hover{background:#1696a2}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
-.btn.ghost:hover{background:#20252f;color:var(--text)}
+.btn.ghost:hover{background:#182836;color:var(--text)}
 .btn.danger{color:var(--bad)}
 .btn.small{padding:5px 10px;font-size:12.5px;border-radius:8px}
 .btn.big{padding:12px 20px;font-size:15px;border-radius:12px}
@@ -83,7 +85,9 @@ main{flex:1;overflow:auto}
 .stat .l{color:var(--muted);font-size:13px;margin-top:4px;display:flex;align-items:center;gap:7px}
 
 /* hero */
-.hero{display:flex;align-items:center;gap:20px;padding:22px 24px;border-radius:var(--r);border:1px solid var(--line);margin-bottom:16px;background:linear-gradient(120deg,rgba(124,108,255,.16),rgba(76,184,255,.06) 60%,transparent),var(--card)}
+.hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:20px;padding:22px 24px;border-radius:var(--r);border:1px solid var(--line);margin-bottom:16px;background:linear-gradient(120deg,rgba(27,168,181,.16),rgba(76,184,255,.06) 60%,transparent),var(--card)}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='10'%3E%3Cpath d='M0 5q5-4 10 0t10 0 10 0 10 0' fill='none' stroke='%235fd6dc' stroke-opacity='0.5' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x 0 0/56px 14px;opacity:.28;pointer-events:none;-webkit-mask:linear-gradient(90deg,transparent 30%,#000);mask:linear-gradient(90deg,transparent 30%,#000)}
+.hero > *{position:relative}
 .hero .icon{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;flex:none}
 .hero .icon svg{width:28px;height:28px}
 .hero h2{margin:0;font-size:19px}
@@ -97,7 +101,7 @@ main{flex:1;overflow:auto}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:20px;white-space:nowrap}
 .pill.ok{background:var(--ok-bg);color:var(--ok)}
 .pill.warn{background:var(--warn-bg);color:var(--warn)}
-.pill.off{background:#232835;color:var(--muted)}
+.pill.off{background:#1b2b3a;color:var(--muted)}
 .pill.info{background:var(--info-bg);color:var(--info)}
 .pill.bad{background:var(--bad-bg);color:var(--bad)}
 .tag{font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--faint);border:1px solid var(--line2);border-radius:6px;padding:0 6px}
@@ -107,7 +111,7 @@ main{flex:1;overflow:auto}
 .change:first-of-type{border-top:0}
 .change ul{margin:6px 0 0;padding-left:18px;color:var(--muted)}
 .change li{margin:2px 0}
-.check{appearance:none;width:18px;height:18px;border:1.5px solid #4a5366;border-radius:5px;margin-top:2px;cursor:pointer;flex:none;display:grid;place-items:center}
+.check{appearance:none;width:18px;height:18px;border:1.5px solid #44596c;border-radius:5px;margin-top:2px;cursor:pointer;flex:none;display:grid;place-items:center}
 .check:checked{background:var(--accent);border-color:var(--accent)}
 .check:checked::after{content:"";width:9px;height:5px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
 
@@ -120,11 +124,11 @@ main{flex:1;overflow:auto}
 .lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:16px}
 .lg{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;transition:transform .12s,border-color .12s;display:flex;flex-direction:column}
 .lg:hover{transform:translateY(-2px);border-color:var(--line2)}
-.cov{aspect-ratio:3/4;background:#151824;display:grid;place-items:center;position:relative;overflow:hidden}
+.cov{aspect-ratio:3/4;background:#0f1c27;display:grid;place-items:center;position:relative;overflow:hidden}
 .cov img{width:100%;height:100%;object-fit:cover;display:block}
 .cov .ph{font-size:30px;font-weight:750;color:#fff;letter-spacing:.5px;text-align:center;padding:10px;width:100%;height:100%;display:grid;place-items:center}
 .cov .badge{position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap}
-.cov .badge span{background:rgba(10,12,18,.82);backdrop-filter:blur(4px);color:#fff;font-size:10.5px;font-weight:650;padding:2px 7px;border-radius:7px}
+.cov .badge span{background:rgba(6,14,22,.82);backdrop-filter:blur(4px);color:#fff;font-size:10.5px;font-weight:650;padding:2px 7px;border-radius:7px}
 .lg .body{padding:10px 12px 12px}
 .lg h4{margin:0 0 4px;font-size:13.5px;font-weight:620;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .lg .m{font-size:11.5px;color:var(--faint)}
@@ -134,12 +138,12 @@ main{flex:1;overflow:auto}
 .kv dt{color:var(--faint)}
 .kv dd{margin:0}
 .copy{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
-.copy .k{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:#232835;color:var(--muted);flex:none;margin-top:2px}
+.copy .k{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:#1b2b3a;color:var(--muted);flex:none;margin-top:2px}
 .copy .k.save{background:var(--ok-bg);color:var(--ok)}
 .copy .k.rom{background:var(--info-bg);color:var(--info)}
 .res{display:flex;gap:10px;align-items:center;padding:8px;border-radius:10px;cursor:pointer}
 .res:hover{background:var(--card2)}
-.res img,.res .noimg{width:40px;height:52px;object-fit:cover;border-radius:6px;background:#151824;flex:none}
+.res img,.res .noimg{width:40px;height:52px;object-fit:cover;border-radius:6px;background:#0f1c27;flex:none}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{padding:6px 12px;border-radius:20px;border:1px solid var(--line2);background:transparent;cursor:pointer;color:var(--muted);font-weight:550;font-size:13px}
 .chip.on{background:var(--accent-bg);border-color:transparent;color:#fff}
@@ -153,7 +157,7 @@ main{flex:1;overflow:auto}
 .avatar{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:700;font-size:15px;flex:none;color:#fff;letter-spacing:.3px}
 .game h3{margin:0;font-size:14.5px;font-weight:620;line-height:1.3}
 .game .meta{display:flex;gap:8px;align-items:center;margin-top:5px;flex-wrap:wrap}
-.path{background:#151922;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-family:var(--mono);font-size:12px;color:#b9c0cf}
+.path{background:#0f1b26;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-family:var(--mono);font-size:12px;color:#b5c4d1}
 .game .acts{display:flex;gap:6px;margin-top:auto}
 .empty{text-align:center;padding:50px 20px;color:var(--muted)}
 .empty svg{width:44px;height:44px;color:var(--ok);margin-bottom:10px}
@@ -162,15 +166,15 @@ main{flex:1;overflow:auto}
 label.f{display:block;font-weight:600;font-size:13px;margin:14px 0 6px}
 label.f:first-child{margin-top:0}
 .hint{color:var(--faint);font-size:12.5px;margin-top:5px}
-input.t,select.t,textarea.t{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line2);background:#141822;outline:none}
+input.t,select.t,textarea.t{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line2);background:#0e1923;outline:none}
 textarea.t{min-height:76px;resize:vertical;font-family:var(--mono);font-size:12.5px}
 input.t:focus,select.t:focus,textarea.t:focus{border-color:var(--accent)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-details.adv{margin-top:16px;border:1px solid var(--line);border-radius:11px;padding:10px 14px;background:#181c25}
+details.adv{margin-top:16px;border:1px solid var(--line);border-radius:11px;padding:10px 14px;background:#12202b}
 details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
 .switch{position:relative;width:44px;height:24px;flex:none}
 .switch input{opacity:0;width:0;height:0}
-.switch span{position:absolute;inset:0;background:#353c4b;border-radius:24px;cursor:pointer;transition:.15s}
+.switch span{position:absolute;inset:0;background:#2d4356;border-radius:24px;cursor:pointer;transition:.15s}
 .switch span::before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
 .switch input:checked + span{background:var(--accent)}
 .switch input:checked + span::before{transform:translateX(20px)}
@@ -179,7 +183,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
 .setting .grow b{display:block;font-weight:600}
 .setting .grow span{color:var(--muted);font-size:13px}
 
-.pick{border:1.5px dashed #3a4254;border-radius:var(--r);padding:28px;text-align:center;background:#171b24}
+.pick{border:1.5px dashed #33495c;border-radius:var(--r);padding:28px;text-align:center;background:#112029}
 .pick svg{width:38px;height:38px;color:var(--accent2)}
 .explain{display:flex;gap:12px;align-items:flex-start;background:var(--accent-bg);border-radius:11px;padding:12px 14px;margin-top:14px}
 .explain svg{width:20px;height:20px;color:var(--accent2);flex:none;margin-top:1px}
@@ -187,9 +191,9 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
 .sugg:first-of-type{border-top:0}
 
 /* activity */
-.log{background:#0b0d12;border:1px solid var(--line);border-radius:11px;padding:12px 14px;font-family:var(--mono);font-size:12px;line-height:1.6;max-height:420px;overflow:auto;white-space:pre-wrap;color:#b8bfcd}
+.log{background:#070e15;border:1px solid var(--line);border-radius:11px;padding:12px 14px;font-family:var(--mono);font-size:12px;line-height:1.6;max-height:420px;overflow:auto;white-space:pre-wrap;color:#b3c2cf}
 .log .err{color:var(--bad)} .log .ok{color:var(--ok)}
-.progress{height:4px;border-radius:4px;background:#252b38;overflow:hidden;margin-top:12px}
+.progress{height:4px;border-radius:4px;background:#1f3242;overflow:hidden;margin-top:12px}
 .progress i{display:block;height:100%;width:35%;background:linear-gradient(90deg,var(--accent),var(--info));border-radius:4px;animation:slide 1.2s ease-in-out infinite}
 @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
 .spin{animation:spin 1s linear infinite}
@@ -203,7 +207,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
 .banner svg{width:20px;height:20px;flex:none}
 
 /* modal + toast */
-.scrim{position:fixed;inset:0;background:rgba(5,6,10,.62);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.scrim{position:fixed;inset:0;background:rgba(3,9,15,.62);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
 .scrim.on{display:flex;animation:fade .15s}
 .modal{background:var(--panel);border:1px solid var(--line2);border-radius:18px;width:min(640px,100%);max-height:90vh;overflow:auto;padding:24px 26px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
 .modal h2{margin:0 0 4px;font-size:19px}
@@ -211,22 +215,56 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
 .kv{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;margin-top:14px;font-size:13.5px}
 .kv dt{color:var(--muted)} .kv dd{margin:0;word-break:break-all}
 .toasts{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:60}
-.toast{background:#232836;border:1px solid var(--line2);border-left:3px solid var(--accent);border-radius:11px;padding:11px 16px;min-width:260px;max-width:420px;box-shadow:0 12px 30px rgba(0,0,0,.35);animation:fade .2s}
+.toast{background:#1b2b3a;border:1px solid var(--line2);border-left:3px solid var(--accent);border-radius:11px;padding:11px 16px;min-width:260px;max-width:420px;box-shadow:0 12px 30px rgba(0,0,0,.35);animation:fade .2s}
 .toast.ok{border-left-color:var(--ok)} .toast.bad{border-left-color:var(--bad)}
 .steps{display:flex;gap:8px;margin:2px 0 18px}
-.steps span{flex:1;height:4px;border-radius:4px;background:#2a303c}
+.steps span{flex:1;height:4px;border-radius:4px;background:#213345}
 .steps span.on{background:var(--accent)}
+
+/* hub view */
+.live-dot{margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 var(--ok-bg);animation:pulse 2s infinite}
+.live-dot.off{background:var(--faint);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(53,201,138,.45)}70%{box-shadow:0 0 0 7px rgba(53,201,138,0)}100%{box-shadow:0 0 0 0 rgba(53,201,138,0)}}
+.livetag{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:650;color:var(--ok);background:var(--ok-bg);border-radius:20px;padding:3px 10px}
+.livetag .live-dot{margin:0}
+.hubgrid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;margin-bottom:16px}
+.hubgrid .card + .card{margin-top:0}
+.dev{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.dev:first-of-type{border-top:0}
+.dev .avatar{width:36px;height:36px;font-size:13px;border-radius:10px;position:relative}
+.dev .avatar i{position:absolute;right:-3px;bottom:-3px;width:11px;height:11px;border-radius:50%;border:2px solid var(--card);background:var(--faint)}
+.dev .avatar i.on{background:var(--ok)}
+.bar{height:5px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:6px}
+.bar b{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:5px;transition:width .6s}
+.rate{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right;white-space:nowrap}
+.rate .up{color:var(--accent2)} .rate .down{color:var(--ok)}
+.feed{max-height:430px;overflow:auto;margin:0 -6px}
+.ev{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-radius:9px}
+.ev.fresh{animation:flash 1.6s ease}
+@keyframes flash{from{background:var(--accent-bg)}to{background:transparent}}
+.ev .ic{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;flex:none;font-size:13px}
+.ev .ic.saved{background:var(--ok-bg);color:var(--ok)} .ev .ic.change{background:var(--accent-bg);color:var(--accent2)}
+.ev .ic.online{background:var(--ok-bg);color:var(--ok)} .ev .ic.offline{background:#1b2b3a;color:var(--faint)}
+.ev .ic.removed{background:var(--warn-bg);color:var(--warn)} .ev .ic.error{background:var(--bad-bg);color:var(--bad)}
+.ev .t{font-size:11.5px;color:var(--faint);white-space:nowrap;margin-left:auto;padding-left:8px}
+table.ft{width:100%;border-collapse:collapse;font-size:13px}
+table.ft th{text-align:left;font-weight:600;color:var(--faint);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.ft td{padding:8px;border-bottom:1px solid var(--line)}
+table.ft tr:last-child td{border-bottom:0}
+table.ft td.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+@media (max-width:900px){.hubgrid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
 
 <aside class="sidebar">
   <div class="brand">
-    <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2"/><path d="M3 12A9 9 0 0 1 18.5 5.8"/><path d="M18 2v4h-4"/><path d="M6 22v-4h4"/></svg></div>
-    <div><b>GameSync</b><small>Saves on every device</small></div>
+    <div class="logo"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><g fill="#fff"><path d="M3.5 14.5h17l-2.6 4.6-.7.8H6.8l-.7-.8z"/><path d="M11.4 3h1.2v11.5h-1.2z"/><path d="M13.2 4.6 19 13.3h-5.8z"/><path d="M10.8 6.6v6.7H6.2z"/></g><path d="M12.6 3l3 .9-3 .9z" fill="#f2c46d"/><path d="M3 21.6q.9-1.1 1.8 0t1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.1" stroke-linecap="round"/></svg></div>
+    <div><b>SaveFerry</b><small>Your saves, on every device</small></div>
   </div>
   <nav class="nav">
     <a data-view="overview"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Overview<span class="count" id="navCount" hidden></span></a>
+    <a data-view="hub" id="navHub" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v14"/><path d="M8 11h8"/><path d="M4 14a8 8 0 0 0 16 0"/><path d="M4 14l-1.5 1.5M20 14l1.5 1.5"/></svg>Hub<span class="live-dot" id="navHubLive"></span></a>
     <a data-view="library"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="16" rx="1.5"/><path d="m17 5.5 3.5-1 3 14-3.5 1Z" transform="translate(-2.5 0)"/></svg>Library</a>
     <a data-view="games"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h4M8 9v4"/><path d="M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.6 5.8A3 3 0 0 0 5 17.7c1 0 1.9-.5 2.4-1.3L8.5 15h7l1.1 1.4c.5.8 1.4 1.3 2.4 1.3a3 3 0 0 0 2.9-3.3l-.6-5.8a4 4 0 0 0-4-3.6Z"/></svg>Games &amp; systems</a>
     <a data-view="add"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add a game</a>
@@ -258,6 +296,18 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
     </div>
   </section>
 
+  <!-- HUB -->
+  <section class="view" id="view-hub">
+    <div class="head"><div class="grow"><h1>Hub</h1><p id="hubSubLive">Connecting to the hub…</p></div><span class="livetag" id="hubLiveTag"><span class="live-dot"></span>Live</span></div>
+    <div id="hubQueueBanner"></div>
+    <div class="stats" id="hubStats"></div>
+    <div class="hubgrid">
+      <div class="card"><h2>Devices</h2><p class="sub">Who is on board, how far along each one is, and what is moving right now.</p><div id="hubDevices"></div></div>
+      <div class="card"><h2>Live activity</h2><p class="sub">Saves arriving at the hub as they happen.</p><div class="feed" id="hubFeed"></div></div>
+    </div>
+    <div class="card"><h2>What the hub keeps</h2><p class="sub">Every synced folder, most recently changed first.</p><div id="hubFolders"></div></div>
+  </section>
+
   <!-- LIBRARY -->
   <section class="view" id="view-library">
     <div class="head"><div class="grow"><h1>Library</h1><p id="libSub">Every game on your devices: ROMs, saves and PC ports, with copies of the same game merged.</p></div>
@@ -273,7 +323,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
 
   <!-- GAMES -->
   <section class="view" id="view-games">
-    <div class="head"><div class="grow"><h1>Games &amp; systems</h1><p>Everything GameSync knows how to sync, and where it found it on this device.</p></div>
+    <div class="head"><div class="grow"><h1>Games &amp; systems</h1><p>Everything SaveFerry knows how to sync, and where it found it on this device.</p></div>
       <button class="btn primary" data-go="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add a game</button>
     </div>
     <div class="toolbar">
@@ -285,7 +335,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
 
   <!-- ADD -->
   <section class="view" id="view-add">
-    <div class="head"><div class="grow"><h1>Add a game</h1><p>Missed something? Show GameSync where the saves are and it will sync them everywhere.</p></div></div>
+    <div class="head"><div class="grow"><h1>Add a game</h1><p>Missed something? Show SaveFerry where the saves are and it will sync them everywhere.</p></div></div>
     <div class="card" id="addCard"></div>
     <div class="card">
       <div class="row"><div class="grow"><h2>Saves we found that aren't synced yet</h2><p class="sub" style="margin:0">Folders on this device that look like game saves. Add one in a click.</p></div>
@@ -296,7 +346,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
 
   <!-- ACTIVITY -->
   <section class="view" id="view-activity">
-    <div class="head"><div class="grow"><h1>Activity</h1><p>What GameSync has been doing, and every conflict it resolved.</p></div></div>
+    <div class="head"><div class="grow"><h1>Activity</h1><p>What SaveFerry has been doing, and every conflict it resolved.</p></div></div>
     <div class="card" id="jobCard"></div>
     <div class="card"><h2>Conflicts</h2><p class="sub">When two devices change the same save before syncing, the newer copy is kept and the other is archived. Nothing is deleted.</p><div id="conflictList"></div></div>
     <div class="card"><div class="row" style="margin-bottom:10px"><div class="grow"><h2 style="margin:0">Log</h2></div><button class="btn small" id="btnLog">Refresh</button></div><div class="log" id="logBox">Loading…</div></div>
@@ -309,24 +359,27 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
       <h2>Hub</h2><p class="sub" id="hubSub">A hub is a computer at home that keeps every device's saves. Devices on your home network find it by themselves and join once approved.</p>
       <div id="hubBody"></div>
     </div>
-    <div class="card">
-      <h2>Sync server</h2><p class="sub">The always-on Syncthing that keeps the copy of every save on your NAS.</p>
+    <div class="card" id="srvCard">
+      <h2>Sync server</h2><p class="sub">An always-on Syncthing (a NAS, home server or PC) that keeps a copy of every save. Not needed with a hub: a device that joins a hub fills this in by itself.</p>
+      <div class="hint" id="srvByHub" hidden>Set by your hub; nothing to fill in here.</div>
+      <div id="srvManual">
       <div class="two">
         <div><label class="f">Address</label><input class="t" id="sUrl" placeholder="https://192.168.1.20:8384"></div>
         <div><label class="f">API key</label><input class="t" id="sKey" type="password" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Paste the server's API key"><button class="btn small ghost" type="button" onclick="toggleKey(this)" style="margin-top:4px">Show</button></div>
       </div>
       <div class="hint">Find the API key in the server's Syncthing web page under <b>Actions → Settings → General</b>.</div>
       <div class="row" style="margin-top:14px"><button class="btn" id="btnTest">Test connection</button><button class="btn primary" id="btnSaveServer">Save</button><span id="testOut" class="muted"></span></div>
-      <div class="setting" style="margin-top:14px"><div class="grow"><b>Syncthing on this device</b><span id="stModeNote">GameSync has Syncthing built in. Automatic uses a Syncthing this device already has (SyncTrayzor, a normal install, Syncthing-Fork) and the built-in one where there is none.</span></div>
+      <div class="setting" style="margin-top:14px"><div class="grow"><b>Let my other devices connect automatically</b><span>New phones, handhelds and PCs get the server's address and key from this device, so you only set up their own Syncthing. The details are shared only with devices your server already trusts, through the SaveFerry catalog folder.</span></div><label class="switch"><input type="checkbox" id="sShare"><span></span></label></div>
+      </div>
+      <div class="setting" style="margin-top:14px"><div class="grow"><b>Syncthing on this device</b><span id="stModeNote">SaveFerry has Syncthing built in. Automatic uses a Syncthing this device already has (SyncTrayzor, a normal install, Syncthing-Fork) and the built-in one where there is none.</span></div>
         <select class="t" id="sStMode" style="width:190px"><option value="auto">Automatic</option><option value="builtin">Built-in</option><option value="existing">My own Syncthing</option></select></div>
-      <div class="setting" style="margin-top:14px"><div class="grow"><b>Let my other devices connect automatically</b><span>New phones, handhelds and PCs get the server's address and key from this device, so you only set up their own Syncthing. The details are shared only with devices your server already trusts, through the GameSync catalog folder.</span></div><label class="switch"><input type="checkbox" id="sShare"><span></span></label></div>
     </div>
     <div class="card">
       <h2>This device</h2>
       <label class="f">Device name</label><input class="t" id="sName" style="max-width:360px">
       <div class="hint" id="sLocal"></div>
-      <details id="localBox" style="margin-top:12px"><summary class="muted" style="cursor:pointer">This device's Syncthing (only if GameSync can't find it)</summary>
-        <p class="sub" style="margin-top:8px">On Windows and Linux GameSync finds Syncthing by itself. On Android, open Syncthing-Fork → Web GUI → Actions → Settings → General and copy the address and API key here.</p>
+      <details id="localBox" style="margin-top:12px"><summary class="muted" style="cursor:pointer">This device's Syncthing (only if SaveFerry can't find it)</summary>
+        <p class="sub" style="margin-top:8px">On Windows and Linux SaveFerry finds Syncthing by itself. On Android, open Syncthing-Fork → Web GUI → Actions → Settings → General and copy the address and API key here.</p>
         <div class="two"><div><label class="f">Address</label><input class="t" id="lUrl" placeholder="https://127.0.0.1:8384"></div>
         <div><label class="f">API key</label><input class="t" id="lKey" type="password" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"><button class="btn small ghost" type="button" onclick="toggleKey(this)" style="margin-top:4px">Show</button></div></div>
         <div class="row" style="margin-top:10px"><button class="btn primary" id="btnSaveLocal">Save and connect</button></div>
@@ -340,12 +393,12 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
         <select class="t" id="sInt" style="width:150px"><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select></div>
     </div>
     <div class="card">
-      <h2>Where to look</h2><p class="sub">GameSync already searches every drive, Program Files, Steam libraries and your installed programs. Add a folder here if your games live somewhere deeper.</p>
+      <h2>Where to look</h2><p class="sub">SaveFerry already searches every drive, Program Files, Steam libraries and your installed programs. Add a folder here if your games live somewhere deeper.</p>
       <div id="rootsList"></div>
       <button class="btn" id="btnAddRoot" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add a folder</button>
     </div>
     <div class="card">
-      <h2>Game library folders</h2><p class="sub">Folders that hold your ROMs and game files, with one folder per system (N64, GC, PS2, Switch…). GameSync reads them to list every game you own, find each game's ID and cover, and work out which system a save belongs to. Network folders work too, such as <span class="mono">\\nas\Roms</span>. Nothing in them is changed.</p>
+      <h2>Game library folders</h2><p class="sub">Folders that hold your ROMs and game files, with one folder per system (N64, GC, PS2, Switch…). SaveFerry reads them to list every game you own, find each game's ID and cover, and work out which system a save belongs to. Network folders work too, such as <span class="mono">\\nas\Roms</span>. Nothing in them is changed.</p>
       <div id="romList"></div>
       <div class="row" style="margin-top:10px"><input class="t" id="romPath" placeholder="Paste a folder path" style="max-width:420px"><button class="btn" id="btnRomAdd">Add</button><button class="btn" id="btnRomPick">Choose…</button></div>
       <div class="setting" style="margin-top:14px"><div class="grow"><b>Box art sources</b><span>GameTDB, the Nintendo eShop, libretro, Steam and Wikipedia are used automatically, each as a fallback for the last. For the best box art, add a free <a href="https://www.steamgriddb.com/profile/preferences/api" target="_blank">SteamGridDB API key</a>.</span></div>
@@ -354,7 +407,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
     <div class="card" id="winCard">
       <h2>Windows</h2>
       <div class="setting"><div class="grow"><b>Start with Windows</b><span>Keep saves syncing in the background from the moment you sign in.</span></div><label class="switch"><input type="checkbox" id="sStart"><span></span></label></div>
-      <div class="setting"><div class="grow"><b>Start menu shortcut</b><span>Open GameSync from the Start menu.</span></div><button class="btn" id="btnStartMenu">Add shortcut</button></div>
+      <div class="setting"><div class="grow"><b>Start menu shortcut</b><span>Open SaveFerry from the Start menu.</span></div><button class="btn" id="btnStartMenu">Add shortcut</button></div>
     </div>
     <div class="card"><h2>About</h2><p class="sub" id="about" style="margin:0"></p></div>
   </section>
@@ -366,6 +419,7 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const srv = () => S?.hub?.role === "hub" ? "this hub" : S?.hub?.joined ? "your hub" : "your sync server";
 let S = null, view = "overview", filter = "here", query = "", addDraft = null, settingsLoaded = false;
 
 async function api(path, body) {
@@ -383,10 +437,10 @@ function ago(ts) {
   if (!ts) return "never";
   const s = Math.max(0, Date.now() / 1000 - ts);
   if (s < 60) return "just now"; if (s < 3600) return Math.floor(s / 60) + " min ago";
-  if (s < 86400) return Math.floor(s / 3600) + " h ago"; return Math.floor(s / 86400) + " days ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago"; const d = Math.floor(s / 86400); return d === 1 ? "yesterday" : d + " days ago";
 }
 function when(ts) { return ts ? new Date(ts * 1000).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}) : ""; }
-const PALETTE = ["#7c6cff", "#4cb8ff", "#35c98a", "#f2a33a", "#ff5d7a", "#c46cff", "#2fc6c6", "#e3c13b"];
+const PALETTE = ["#1ba8b5", "#4cb8ff", "#35c98a", "#f2a33a", "#ff5d7a", "#c46cff", "#2fc6c6", "#e3c13b"];
 function avatar(name) {
   let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const words = name.replace(/\(.*?\)/g, "").split(/[\s:,\-]+/).filter(w => /[A-Za-z0-9]/.test(w));
@@ -415,6 +469,7 @@ function go(v) {
   document.querySelectorAll(".view").forEach(e => e.classList.toggle("on", e.id === "view-" + v));
   document.querySelectorAll(".nav a").forEach(a => a.classList.toggle("on", a.dataset.view === v));
   if (v === "activity") loadLog();
+  if (v === "hub") loadHubStats();
   if (v === "add") { renderAdd(); loadSuggestions(false); }
   if (v === "settings" && S) renderSettings(true);
   if (v === "library") { if (LIB) renderLibrary(); loadLibrary(); }
@@ -426,7 +481,7 @@ document.addEventListener("click", e => { const g = e.target.closest("[data-go]"
 /* ---------------- state ---------------- */
 async function refresh() {
   try { S = await api("/api/state"); render(); }
-  catch (e) { $("#txtLocal").textContent = "GameSync is not running"; $("#dotLocal").className = "dot bad"; }
+  catch (e) { $("#txtLocal").textContent = "SaveFerry is not running"; $("#dotLocal").className = "dot bad"; }
 }
 function entries() { return (S?.summary?.entries || []).filter(e => !e.internal); }
 
@@ -441,15 +496,17 @@ function render() {
   $("#dotLocal").className = "dot " + (S.error && /No running Syncthing/.test(S.error) ? "bad" : connected || sum ? "ok" : "");
   $("#txtLocal").textContent = (S.device || "This device") + (S.error && /No running Syncthing/.test(S.error) ? " · Syncthing off" : "");
   $("#dotServer").className = "dot " + (!S.server_configured ? "warn" : connected ? "ok" : S.error ? "bad" : "");
-  $("#txtServer").textContent = !S.server_configured ? "Server not set up" : connected ? "Sync server connected" : "Server unreachable";
+  $("#txtServer").textContent = !S.server_configured ? "Server not set up" : connected ? (S.hub?.role === "hub" ? "Hub running" : S.hub?.joined ? "Hub connected" : "Sync server connected") : "Server unreachable";
+  $("#navHub").hidden = !(S.hub?.role === "hub" || S.hub?.joined);
   $("#txtScan").textContent = job.running ? (job.kind === "apply" ? "Applying changes…" : "Scanning…") : sum ? "Last scan " + ago(sum.time) : "";
   renderOverview(es, pending, job);
   if (view === "games") renderGames(es);
   if (view === "activity") renderActivity();
   if (view === "settings") renderSettings(false);
   if (window._wizServer && $("#scrim").classList.contains("on")) {
-    if (S.server_configured) { window._wizServer = false; closeModal(); toast("Connected to your server using the details from your other devices", "ok"); }
+    if (S.server_configured) { window._wizServer = false; closeModal(); toast(S.hub?.joined ? `Joined ${S.hub.joined}. Your saves are on their way.` : "Connected to your server using the details from your other devices", "ok"); }
     else if (S.bootstrap === "waiting" && window._wizState !== "waiting") setupModal();
+    else if (S.hub?.join && JSON.stringify(S.hub.join) !== window._wizJoin) { window._wizJoin = JSON.stringify(S.hub.join); setupModal(); }
   }
   if ((!S.server_configured || S.local_missing) && !sessionStorage.getItem("setupLater") && !$("#scrim").classList.contains("on")) setupModal();
 }
@@ -464,18 +521,18 @@ function renderOverview(es, pending, job) {
   // banner
   let b = "";
   const problems = (S.summary?.entries || []).filter(e => e.status === "problem");
-  if (S.waiting) b = `<div class="banner warn">${ICON.sync}<div class="grow"><b>Waiting for ${S.waiting === "server" ? "your sync server" : "this device's Syncthing"}.</b> <span class="muted">It may be off, asleep or on another network. GameSync carries on by itself when it is back, and your saves still sync between devices that can see each other.</span></div></div>`;
+  if (S.waiting) b = `<div class="banner warn">${ICON.sync}<div class="grow"><b>Waiting for ${S.waiting === "server" ? srv() : "this device's Syncthing"}.</b> <span class="muted">It may be off, asleep or on another network. SaveFerry carries on by itself when it is back, and your saves still sync between devices that can see each other.</span></div></div>`;
   else if (problems.length) b = `<div class="banner bad">${ICON.alert}<div class="grow"><b>${problems.length} folder${problems.length > 1 ? "s have" : " has"} a sync problem:</b> <span class="muted">${problems.map(e => esc(e.name) + " (" + esc(e.health?.problem || "") + ")").join("; ")}</span></div><button class="btn small" data-go="games">Details</button></div>`;
   else if (S.error) b = `<div class="banner bad">${ICON.alert}<div class="grow"><b>Can't reach Syncthing.</b> <span class="muted">${esc(S.error)}</span></div><button class="btn small" data-go="settings">Settings</button></div>`;
-  else if (!S.server_configured) b = `<div class="banner warn">${ICON.plug}<div class="grow"><b>Connect your sync server</b> <span class="muted">to start syncing. Until then GameSync only shows what it found.</span></div><button class="btn small primary" onclick="setupModal()">Connect</button></div>`;
+  else if (!S.server_configured) b = `<div class="banner warn">${ICON.plug}<div class="grow"><b>Join your hub</b> <span class="muted">to start syncing. Until then SaveFerry only shows what it found.</span></div><button class="btn small primary" onclick="setupModal()">Connect</button></div>`;
   $("#ovBanner").innerHTML = b;
   // hero
   let cls, icon, title, text, btn = "";
   if (job.running) { cls = "busy"; icon = `<span class="spin">${ICON.sync}</span>`; title = job.kind === "apply" ? "Applying changes…" : "Scanning this device…"; text = esc((job.lines || []).slice(-1)[0]?.replace(/^\[.*?\]\s*/, "") || "Working…"); }
   else if (!S.summary) { cls = "busy"; icon = ICON.sync; title = "Getting ready"; text = "The first scan starts in a moment."; }
   else if (pending.length) { const n = pending.filter(e => !e.internal).length || pending.length; cls = "warn"; icon = ICON.alert; title = `${n} ${n === 1 ? "game or system needs" : "games and systems need"} setting up`; text = "Review the changes below, then apply them. Your saves are backed up first."; btn = `<button class="btn primary big" onclick="applySelected()">Apply changes</button>`; }
-  else if (S.summary.connected) { cls = "ok"; icon = ICON.check; title = "Everything is in sync"; text = `${synced.length} games and systems are syncing with your NAS.`; }
-  else { cls = "bad"; icon = ICON.plug; title = "Not syncing yet"; text = "GameSync found your saves but can't reach Syncthing or the sync server."; }
+  else if (S.summary.connected) { cls = "ok"; icon = ICON.check; title = "Everything is in sync"; text = `All ${synced.length} games and systems are on board, syncing through ${srv()}.`; }
+  else { cls = "bad"; icon = ICON.plug; title = "Not syncing yet"; text = "SaveFerry found your saves but can't reach Syncthing or the sync server."; }
   $("#hero").innerHTML = `<div class="hero ${cls}"><div class="icon">${icon}</div><div class="grow"><h2>${title}</h2><p class="ell">${text}</p>${job.running ? '<div class="progress"><i></i></div>' : ""}</div>${btn}</div>`;
   // stats
   const stat = (n, l, dot, f) => `<div class="stat" onclick="filter='${f}';go('games')"><div class="n">${n}</div><div class="l"><span class="dot ${dot}"></span>${l}</div></div>`;
@@ -484,13 +541,13 @@ function renderOverview(es, pending, job) {
   // changes
   const card = $("#changesCard");
   if (!pending.length && !(S.summary?.global || []).length) {
-    card.innerHTML = `<h2>Pending changes</h2><div class="empty" style="padding:28px">${ICON.check}<div>Nothing to change. New games and emulators are picked up automatically.</div></div>`;
+    card.innerHTML = `<h2>Pending changes</h2><div class="empty" style="padding:28px">${ICON.check}<div><b>Smooth sailing.</b> Nothing to change; new games and emulators are picked up automatically.</div></div>`;
     return;
   }
   if (selected === null) selected = new Set(pending.map(e => e.id));
   const items = (S.summary.global || []).map(g => `<div class="change"><span class="pill info">Device</span><div class="grow">${esc(g)}</div></div>`).join("") +
     pending.map(e => `<div class="change"><input type="checkbox" class="check" data-id="${esc(e.id)}" ${selected.has(e.id) ? "checked" : ""}>
-      <div class="grow"><div class="row"><b>${esc(e.internal ? "Shared catalog (custom games sync between devices)" : e.name)}</b>${e.adopt ? '<span class="pill info">Existing NAS folder</span>' : ""}</div>
+      <div class="grow"><div class="row"><b>${esc(e.internal ? "Shared catalog (custom games sync between devices)" : e.name)}</b>${e.adopt ? '<span class="pill info">Existing server folder</span>' : ""}</div>
       <div class="faint mono ell" title="${esc(e.path)}">${esc(e.path || "")}</div>
       <ul>${e.actions.map(a => `<li>${esc(a)}</li>`).join("")}</ul></div></div>`).join("");
   card.innerHTML = `<div class="row" style="margin-bottom:6px"><div class="grow"><h2>Pending changes</h2><p class="sub" style="margin:0">Untick anything you don't want yet. A backup of each save folder is made before anything changes.</p></div>
@@ -505,7 +562,7 @@ async function applySelected(ids) {
   ids = ids || [...(selected || [])];
   if (!ids.length) return toast("Nothing selected");
   const r = await api("/api/apply", {ids});
-  if (!r.started) return toast("GameSync is busy, try again in a moment");
+  if (!r.started) return toast("SaveFerry is busy, try again in a moment");
   toast("Applying changes… you can follow along in Activity"); selected = null; refresh();
 }
 $("#btnScan").onclick = async () => { const r = await api("/api/scan", {}); toast(r.started ? "Scanning…" : "Already working"); refresh(); };
@@ -525,14 +582,14 @@ function renderGames(es) {
   }).join("");
   document.querySelectorAll(".chip").forEach(c => c.onclick = () => { filter = c.dataset.f; renderGames(entries()); });
   const list = es.filter(match).sort((a, b) => (a.status === "needs changes" ? 0 : 1) - (b.status === "needs changes" ? 0 : 1) || a.name.localeCompare(b.name));
-  if (!list.length) { $("#grid").innerHTML = `<div class="empty" style="grid-column:1/-1">Nothing here. <a data-go="add" href="#">Add a game</a> if GameSync missed one.</div>`; return; }
+  if (!list.length) { $("#grid").innerHTML = `<div class="empty" style="grid-column:1/-1">Nothing here. <a data-go="add" href="#">Add a game</a> if SaveFerry missed one.</div>`; return; }
   $("#grid").innerHTML = list.map(e => {
     const [cls, label] = STATUS[e.status] || ["off", e.status];
     const absent = e.status === "not on this device", skipped = e.status === "skipped on this device";
     return `<div class="game ${absent || skipped ? "dim" : ""}">
       <div class="top">${avatar(e.name)}<div class="grow"><h3>${esc(e.name)}</h3>
         <div class="meta"><span class="pill ${cls}">${label}</span><span class="tag">${e.kind === "system" ? "System" : "Game"}</span>${e.custom ? '<span class="tag">Added by you</span>' : ""}${e.family ? '<span class="tag">Auto-found</span>' : ""}</div></div></div>
-      ${e.path ? `<div class="path ell" title="${esc(e.path)}">${esc(e.path)}</div>` : `<div class="faint" style="font-size:13px">GameSync will set this up automatically if it's ever installed on this device.</div>`}
+      ${e.path ? `<div class="path ell" title="${esc(e.path)}">${esc(e.path)}</div>` : `<div class="faint" style="font-size:13px">SaveFerry will set this up automatically if it's ever installed on this device.</div>`}
       ${e.status === "problem" ? `<div style="font-size:12.5px;color:var(--bad)">${esc(e.health?.problem || "")}${(e.health?.errors || []).length ? " · " + esc(e.health.errors[0]) : ""}</div>` : ""}
       ${e.status === "needs changes" ? `<div class="faint" style="font-size:12.5px">${esc(e.actions[0] || "")}${e.actions.length > 1 ? ` (+${e.actions.length - 1} more)` : ""}</div>` : ""}
       <div class="acts">
@@ -567,7 +624,7 @@ function details(id) {
     <dl class="kv">
       <dt>Saves on this device</dt><dd class="mono">${esc(e.path || "not found here")}</dd>
       ${e.via ? `<dt>Found by</dt><dd>${esc(e.via)}</dd>` : ""}
-      <dt>Folder on the NAS</dt><dd class="mono">${esc((S.summary?.storage_root ? S.summary.storage_root + "/" : "") + (e.server_dir || ""))}</dd>
+      <dt>Folder on the ${S.hub?.role || S.hub?.joined ? "hub" : "server"}</dt><dd class="mono">${esc((S.summary?.storage_root ? S.summary.storage_root + "/" : "") + (e.server_dir || ""))}</dd>
       <dt>Syncthing folder ID</dt><dd class="mono">${esc(e.folder_id)}</dd>
       ${e.ignore?.length ? `<dt>Ignored files</dt><dd class="mono">${esc(e.ignore.join(", "))}</dd>` : ""}
       ${e.source ? `<dt>Source</dt><dd>${esc(e.source)}</dd>` : ""}
@@ -575,7 +632,7 @@ function details(id) {
     </dl>
     ${e.notes?.length ? `<div class="explain">${ICON.info}<div>${e.notes.map(esc).join("<br>")}</div></div>` : ""}
     <div class="foot" style="justify-content:space-between">
-      <div class="row">${!e.family ? `<button class="btn ghost danger" onclick="removeEntry('${esc(e.id)}')">Remove from GameSync</button>` : ""}</div>
+      <div class="row">${!e.family ? `<button class="btn ghost danger" onclick="removeEntry('${esc(e.id)}')">Remove from SaveFerry</button>` : ""}</div>
       <div class="row">
         ${!e.family ? `<button class="btn" onclick="editEntry('${esc(e.id)}')">${e.custom ? "Edit" : "Customize"}</button>` : ""}
         ${e.path ? `<button class="btn" onclick="skip('${esc(e.id)}', ${!skipped})">${skipped ? "Sync on this device" : "Skip on this device"}</button>` : ""}
@@ -583,7 +640,7 @@ function details(id) {
 }
 async function skip(id, on) { await api("/api/skip", {id, skip: on}); closeModal(); toast(on ? "Skipped on this device" : "Will sync on this device", "ok"); setTimeout(refresh, 800); }
 async function removeEntry(id) {
-  if (!confirm("Remove this from GameSync on all your devices? Saves on your devices and on the NAS are kept.")) return;
+  if (!confirm("Remove this from SaveFerry on all your devices? Saves on your devices and on the server are kept.")) return;
   await api("/api/entry/delete", {id}); closeModal(); toast("Removed", "ok"); refresh();
 }
 function editEntry(id) {
@@ -598,7 +655,7 @@ function renderAdd() {
   const c = $("#addCard");
   if (!addDraft) {
     c.innerHTML = `<div class="steps"><span class="on"></span><span></span></div>
-      <h2>Where does the game keep its saves?</h2><p class="sub">Pick the folder with the save files in it. GameSync works out how to find it on your other devices too.</p>
+      <h2>Where does the game keep its saves?</h2><p class="sub">Pick the folder with the save files in it. SaveFerry works out how to find it on your other devices too.</p>
       <div class="pick">${ICON.folder.replace("<svg", '<svg style="width:38px;height:38px;color:var(--accent2)"')}
         <div style="margin:10px 0 14px" class="muted">Choose the save folder on this device</div>
         <button class="btn primary big" id="btnPick">Choose folder…</button>
@@ -611,8 +668,8 @@ function renderAdd() {
   const d = addDraft, win = (d.rules.windows || []), lin = (d.rules.linux || []), andr = (d.rules.android || []);
   const toLines = rs => rs.map(r => r.path || (r.exe ? `exe:${r.exe.join(",")} -> ${r.save ?? ""}` : JSON.stringify(r))).join("\n");
   c.innerHTML = `<div class="steps"><span class="on"></span><span class="on"></span></div>
-    <h2>${d.editing ? "Edit" : "Check the details"}</h2><p class="sub">${d.editing ? "" : "GameSync filled this in for you. Change anything that's wrong."}</p>
-    ${d.explain ? `<div class="explain" style="margin:0 0 6px">${ICON.info}<div><b>Where GameSync will look:</b> ${esc(d.explain)}${d.files !== undefined ? `<div class="faint" style="margin-top:4px">${d.files} item(s) in this folder${d.sample?.length ? ": " + esc(d.sample.join(", ")) : ""}</div>` : ""}</div></div>` : ""}
+    <h2>${d.editing ? "Edit" : "Check the details"}</h2><p class="sub">${d.editing ? "" : "SaveFerry filled this in for you. Change anything that's wrong."}</p>
+    ${d.explain ? `<div class="explain" style="margin:0 0 6px">${ICON.info}<div><b>Where SaveFerry will look:</b> ${esc(d.explain)}${d.files !== undefined ? `<div class="faint" style="margin-top:4px">${d.files} item(s) in this folder${d.sample?.length ? ": " + esc(d.sample.join(", ")) : ""}</div>` : ""}</div></div>` : ""}
     <div class="two"><div><label class="f">Name</label><input class="t" id="dName" value="${esc(d.name)}"></div>
       <div><label class="f">Type</label><select class="t" id="dKind"><option value="game" ${d.kind !== "system" ? "selected" : ""}>Game or PC port</option><option value="system" ${d.kind === "system" ? "selected" : ""}>Emulator or system</option></select></div></div>
     <details class="adv" ${d.editing ? "open" : ""}><summary>Other devices and advanced options</summary>
@@ -625,7 +682,7 @@ function renderAdd() {
       <div class="hint">Files to leave out, one per line. To sync a single file and nothing else, write <span class="mono">!/save.dat</span> then <span class="mono">*</span>.</div>
       <label class="f">Notes</label><input class="t" id="dNotes" value="${esc(d.notes || "")}">
     </details>
-    <div class="foot" style="margin-top:18px"><button class="btn ghost" id="btnBack">Start over</button><button class="btn primary big" id="btnSaveEntry">${d.editing ? "Save changes" : "Add to GameSync"}</button></div>`;
+    <div class="foot" style="margin-top:18px"><button class="btn ghost" id="btnBack">Start over</button><button class="btn primary big" id="btnSaveEntry">${d.editing ? "Save changes" : "Add to SaveFerry"}</button></div>`;
   $("#btnBack").onclick = () => { addDraft = null; renderAdd(); };
   $("#btnSaveEntry").onclick = saveDraft;
 }
@@ -842,7 +899,7 @@ function renderSettings(full) {
   $("#ovAuto").checked = !!s.auto_apply;
   $("#setSub").textContent = `${S.device} · ${S.os}`;
   $("#sLocal").textContent = S.summary?.local_url ? `Connected to this device's Syncthing at ${S.summary.local_url}` : (S.error || "");
-  $("#about").innerHTML = `GameSync ${esc(S.version)} · data folder <a href="#" onclick="openPath('${esc(js(S.data_dir))}');return false">${esc(S.data_dir)}</a> (backups, conflict archive, log)`;
+  $("#about").innerHTML = `SaveFerry ${esc(S.version)} · data folder <a href="#" onclick="openPath('${esc(js(S.data_dir))}');return false">${esc(S.data_dir)}</a> (backups, conflict archive, log)`;
   $("#sStart").checked = !!S.autostart;
   $("#btnStartMenu").textContent = S.startmenu ? "Added ✓" : "Add shortcut";
   $("#winCard").style.display = S.os === "windows" ? "" : "none";
@@ -869,12 +926,15 @@ function renderRoots() {
 }
 function renderHub() {
   const h = S.hub || {}, el = $("#hubBody"); if (!el) return;
+  const byHub = h.role === "hub" || !!h.joined;
+  $("#srvManual").hidden = byHub; $("#srvByHub").hidden = !byHub;
+  $("#srvCard h2").textContent = byHub ? "Syncing" : "Sync server";
   const t = ts => new Date(ts * 1000).toLocaleTimeString([], {timeStyle: "short"});
   const queue = q => (q || []).length ? q.map(r => `<div class="sugg"><div class="grow"><b>${esc(r.name)}</b> <span class="faint">from ${esc(r.ip)} · asked ${t(r.time)}</span></div><button class="btn small primary" onclick="hubAct('approve','${esc(r.id)}')">Approve</button><button class="btn small ghost" onclick="hubAct('deny','${esc(r.id)}')">Turn down</button></div>`).join("") : `<div class="faint">Nobody is waiting to join.</div>`;
   const members = m => (m || []).map(r => `<div class="sugg"><div class="grow">${esc(r.name)} <span class="faint">${esc(r.ip || "")} · approved by ${esc(r.approved_by || "")}</span></div>${h.role === "hub" ? `<button class="btn small ghost" onclick="hubAct('remove','${esc(r.id)}')">Remove</button>` : ""}</div>`).join("");
   const openBtn = open => open ? `<span class="muted">Open joining until ${t(open)}</span> <button class="btn small" onclick="hubAct('open',null,0)">Close</button>` : `<button class="btn small" onclick="hubAct('open',null,10)">Let everyone join for 10 minutes</button>`;
   if (h.role === "hub") {
-    el.innerHTML = `<div class="hint">This computer is the hub${S.settings.hub?.play_here ? " and also syncs its own games through it" : ""}. Saves are kept in <span class="mono">${esc(h.storage_root || "")}</span>. Approve devices here, with <span class="mono">gamesync hub</span>, or on the hub's web page (https://this-computer:8766/, after <span class="mono">gamesync hub password</span>).</div>
+    el.innerHTML = `<div class="hint">This computer is the hub${S.settings.hub?.play_here ? " and also syncs its own games through it" : ""}. Saves are kept in <span class="mono">${esc(h.storage_root || "")}</span>. Approve devices here, with <span class="mono">saveferry hub</span>, or on the hub's web page (https://this-computer:8766/, after <span class="mono">saveferry hub password</span>).</div>
       <h3 style="margin:14px 0 6px">Waiting to join</h3>${queue(h.queue)}<div class="row" style="margin-top:8px">${openBtn(h.open_until)}</div>
       <h3 style="margin:14px 0 6px">Joined devices</h3>${members(h.members) || `<div class="faint">None yet.</div>`}
       <div class="row" style="margin-top:14px"><button class="btn small ghost" onclick="hubSetup(false)">Stop being the hub</button></div>`;
@@ -887,7 +947,7 @@ function renderHub() {
   }
   const j = h.join;
   const found = (h.found || []).map(x => `<div class="sugg"><div class="grow"><b>${esc(x.name)}</b> <span class="faint">${esc(x.host)}</span></div><button class="btn small primary" onclick="hubJoin('${esc(x.host)}',${+x.port})">Ask to join</button></div>`).join("");
-  el.innerHTML = (j ? `<div class="hint">${j.status === "denied" ? "The hub turned this device down." : `Asked to join <b>${esc(j.hub_name)}</b> (${esc(j.host)}). Approve it on the hub (<span class="mono">gamesync hub</span>) or in GameSync on a device that already joined.`} <button class="btn small ghost" onclick="hubAct('cancel')">Cancel</button></div>` : "") +
+  el.innerHTML = (j ? `<div class="hint">${j.status === "denied" ? "The hub turned this device down." : `Asked to join <b>${esc(j.hub_name)}</b> (${esc(j.host)}). Approve it on the hub (<span class="mono">saveferry hub</span>) or in SaveFerry on a device that already joined.`} <button class="btn small ghost" onclick="hubAct('cancel')">Cancel</button></div>` : "") +
     `<div class="row" style="margin-top:10px"><button class="btn" onclick="hubFind()">Look for a hub</button><input class="t" id="hubHost" placeholder="or the hub's address" style="width:200px"><button class="btn" onclick="hubJoin($('#hubHost').value)">Ask to join</button></div><div id="hubFound">${found}</div>` +
     (S.os !== "android" ? `<details style="margin-top:14px"><summary>Make this computer the hub</summary><div class="row" style="margin-top:8px"><input class="t mono" id="hubRoot" placeholder="Folder to keep everyone's saves in" style="flex:1"><button class="btn small" onclick="pickHubRoot()">Choose…</button><button class="btn primary small" onclick="hubSetup(true)">Become the hub</button></div><label class="row" style="margin-top:8px;gap:8px"><input type="checkbox" id="hubPlay" checked> This computer also plays games (its own saves keep syncing, through the hub)</label><div class="hint">Other devices at home then keep their saves on this computer. It needs to stay on.</div></details>` : "");
 }
@@ -897,7 +957,7 @@ async function hubAct(action, id, minutes) {
 async function hubFind() { toast("Looking on your home network…"); const r = await api("/api/hub", {action: "find"}); S.hub.found = r.found; renderHub(); if (!r.found.length) toast("No hub found", "err"); }
 async function hubJoin(host, port) { if (!host) return; try { await api("/api/hub", {action: "join", host, port}); toast("Asked to join; waiting for approval", "ok"); S = await api("/api/state"); renderHub(); } catch (e) { toast(e.message, "err"); } }
 async function pickHubRoot() { const r = await api("/api/pick-folder", {}); if (r.path) $("#hubRoot").value = r.path; }
-async function hubSetup(on) { try { await api("/api/hub", {action: "setup", enabled: on, storage_root: on ? $("#hubRoot").value : "", play_here: on ? $("#hubPlay").checked : false}); toast(on ? "This computer is now the hub. Restart GameSync to start it." : "Hub turned off. Restart GameSync.", "ok"); } catch (e) { toast(e.message, "err"); } }
+async function hubSetup(on) { try { await api("/api/hub", {action: "setup", enabled: on, storage_root: on ? $("#hubRoot").value : "", play_here: on ? $("#hubPlay").checked : false}); toast(on ? "This computer is now the hub. Restart SaveFerry to start it." : "Hub turned off. Restart SaveFerry.", "ok"); } catch (e) { toast(e.message, "err"); } }
 async function saveSetting(obj, msg) { await api("/api/settings", obj); S.settings = (await api("/api/state")).settings; if (msg) toast(msg, "ok"); }
 $("#sName").onchange = e => saveSetting({device_name: e.target.value.trim()}, "Saved");
 $("#sAuto").onchange = e => saveSetting({auto_apply: e.target.checked}, e.target.checked ? "Automatic mode on" : "Automatic mode off");
@@ -924,7 +984,7 @@ $("#btnTest").onclick = async () => {
 };
 $("#btnSaveServer").onclick = async () => { await saveSetting({server_url: $("#sUrl").value, server_key: $("#sKey").value}, "Server saved"); await api("/api/scan", {}); refresh(); };
 $("#btnSaveLocal").onclick = async () => { await saveSetting({local_url: $("#lUrl").value, local_key: $("#lKey").value}, "Saved"); await api("/api/scan", {}); refresh(); };
-$("#sStart").onchange = async e => { try { const r = await api("/api/autostart", {enabled: e.target.checked}); toast(r.enabled ? "GameSync will start with Windows" : "Won't start with Windows", "ok"); } catch (x) { toast(x.message, "bad"); e.target.checked = !e.target.checked; } };
+$("#sStart").onchange = async e => { try { const r = await api("/api/autostart", {enabled: e.target.checked}); toast(r.enabled ? "SaveFerry will start with Windows" : "Won't start with Windows", "ok"); } catch (x) { toast(x.message, "bad"); e.target.checked = !e.target.checked; } };
 $("#btnStartMenu").onclick = async () => { try { await api("/api/startmenu", {}); toast("Added to the Start menu", "ok"); refresh(); } catch (x) { toast(x.message, "bad"); } };
 
 /* ---------------- modal + setup ---------------- */
@@ -932,9 +992,9 @@ function modal(html) { $("#modal").innerHTML = html; $("#scrim").classList.add("
 function closeModal() { $("#scrim").classList.remove("on"); }
 $("#scrim").onclick = e => { if (e.target.id === "scrim") closeModal(); };
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
-/* First run. GameSync needs two Syncthings: this device's own (it tells it what to sync)
-   and the always-on server (where every device's saves meet). On Windows and Linux the
-   first is found automatically; on Android the user enters Syncthing-Fork's address and key. */
+/* First run. SaveFerry has Syncthing built in, so usually the only step is joining the hub (the
+   always-on computer where every device's saves meet). Asking for this device's Syncthing only
+   happens when the user chose their own separate Syncthing and it can't be found. */
 function setupModal() {
   const needLocal = S.local_missing, needServer = !S.server_configured;
   const steps = (needLocal ? 1 : 0) + (needServer ? 1 : 0);
@@ -942,19 +1002,19 @@ function setupModal() {
   if (needServer) return wizServer(steps, steps);
 }
 function wizHead(title, sub, step, steps) {
-  return `<div class="row" style="gap:14px"><div class="logo" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#7c6cff,#4cb8ff);display:grid;place-items:center;flex:none">${ICON.sync.replace("<svg", '<svg style="width:24px;height:24px;color:#fff"')}</div>
-    <div><div class="faint" style="font-size:12px">${steps > 1 ? `Step ${step} of ${steps}` : "Welcome to GameSync"}</div><h2 style="margin:2px 0">${title}</h2><div class="muted">${sub}</div></div></div>`;
+  return `<div class="row" style="gap:14px"><div class="logo" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#0b2f48,#13a5b3);display:grid;place-items:center;flex:none"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><g fill="#fff"><path d="M3.5 14.5h17l-2.6 4.6-.7.8H6.8l-.7-.8z"/><path d="M11.4 3h1.2v11.5h-1.2z"/><path d="M13.2 4.6 19 13.3h-5.8z"/><path d="M10.8 6.6v6.7H6.2z"/></g><path d="M12.6 3l3 .9-3 .9z" fill="#f2c46d"/><path d="M3 21.6q.9-1.1 1.8 0t1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.1" stroke-linecap="round"/></svg></div>
+    <div><div class="faint" style="font-size:12px">${steps > 1 ? `Step ${step} of ${steps}` : "Welcome to SaveFerry"}</div><h2 style="margin:2px 0">${title}</h2><div class="muted">${sub}</div></div></div>`;
 }
 const LATER = `<button class="btn ghost" onclick="sessionStorage.setItem('setupLater','1');closeModal()">Later</button>`;
 function wizLocal(steps) {
   const android = S.os === "android";
   modal(wizHead("Connect to this device's Syncthing",
-      android ? "GameSync uses the Syncthing app on this phone or handheld to sync your saves." : "GameSync could not find Syncthing running on this device.", 1, steps) + `
+      android ? "SaveFerry uses the Syncthing app on this phone or handheld to sync your saves." : "SaveFerry could not find Syncthing running on this device.", 1, steps) + `
     ${android ? `<ol class="muted" style="font-size:13px;margin:16px 0 4px;padding-left:20px;line-height:1.6">
       <li>Install and open <b>Syncthing-Fork</b> (from F-Droid, GitHub or the Play Store).</li>
       <li>In Syncthing-Fork open the menu → <b>Web GUI</b>, then <b>Actions → Settings → General</b>.</li>
       <li>Copy the <b>API key</b> into the box below. The address is usually already right.</li></ol>
-      <div class="faint" style="font-size:12.5px">Tip: in Syncthing-Fork, Settings → Import and Export → <b>Export configuration</b> lets GameSync find it by itself next time.</div>`
+      <div class="faint" style="font-size:12.5px">Tip: in Syncthing-Fork, Settings → Import and Export → <b>Export configuration</b> lets SaveFerry find it by itself next time.</div>`
       : `<p class="muted" style="font-size:13px">Start Syncthing (or SyncTrayzor), or enter its address and API key from its web page: Actions → Settings → General.</p>`}
     <label class="f" style="margin-top:14px">Address</label><input class="t" id="lwUrl" value="${esc((S.settings.local || {}).url || "https://127.0.0.1:8384")}">
     <label class="f">API key</label><input class="t" id="lwKey" type="password" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="This device's Syncthing API key"><button class="btn small ghost" type="button" onclick="toggleKey(this)" style="margin-top:4px">Show</button>
@@ -978,15 +1038,36 @@ function wizServer(step, steps) {
   window._wizServer = true;
   const b = S.bootstrap || "";
   window._wizState = b;
-  const auto = b === "waiting" ? `<div class="sugg" style="margin-top:16px"><span style="color:var(--accent2)">${ICON.sync}</span><div class="grow"><b>Getting the server details from your other devices…</b><div class="faint" style="font-size:12.5px">Your server offered the GameSync catalog and it was accepted. This finishes by itself in a minute or two.</div></div></div>`
-    : `<div class="sugg" style="margin-top:16px"><span style="color:var(--accent2)">${ICON.info}</span><div class="grow"><b>Skip typing this</b><div class="faint" style="font-size:12.5px">On a computer where GameSync is already set up, turn on Settings → <b>Let my other devices connect automatically</b>. This device then gets the server details by itself, as long as its Syncthing is connected to the server.</div></div><button class="btn small" onclick="wizCheck()">Check now</button></div>`;
-  modal(wizHead("Connect to your sync server", "The always-on Syncthing (on your NAS, home server or PC) where every device's saves meet.", step, steps) + auto + `
-    <details ${b === "waiting" ? "" : "open"} style="margin-top:12px"><summary class="muted" style="cursor:pointer">Enter the server details yourself</summary>
+  const auto = b === "waiting" ? `<div class="sugg" style="margin-top:16px"><span style="color:var(--accent2)">${ICON.sync}</span><div class="grow"><b>Getting the server details from your other devices…</b><div class="faint" style="font-size:12.5px">Your server offered the SaveFerry catalog and it was accepted. This finishes by itself in a minute or two.</div></div></div>`
+    : `<div class="sugg" style="margin-top:16px"><span style="color:var(--accent2)">${ICON.info}</span><div class="grow"><b>Skip typing this</b><div class="faint" style="font-size:12.5px">On a computer where SaveFerry is already set up, turn on Settings → <b>Let my other devices connect automatically</b>. This device then gets the server details by itself, as long as its Syncthing is connected to the server.</div></div><button class="btn small" onclick="wizCheck()">Check now</button></div>`;
+  const j = S.hub?.join, found = window._wizHubs;
+  const joinState = j ? (j.status === "denied"
+      ? `<div class="banner bad" style="margin:16px 0 0">${ICON.alert}<div class="grow">The hub <b>${esc(j.hub_name)}</b> turned this device down.</div></div>`
+      : `<div class="banner info" style="margin:16px 0 0"><span class="spin" style="display:grid">${ICON.sync}</span><div class="grow"><b>Asked to join ${esc(j.hub_name)}.</b> <span class="muted">Approve it on the hub's web page, in SaveFerry on a device that already joined, or with <span class="mono">saveferry hub</span>. This closes by itself once approved.</span></div></div>`) : "";
+  const list = found === undefined ? `<div class="faint" style="margin-top:14px">Looking for a hub on your home network…</div>`
+    : found.length ? found.map(x => `<div class="sugg"><div class="grow"><b>${esc(x.name)}</b> <span class="faint">${esc(x.host)}</span></div><button class="btn primary small" onclick="wizJoin('${esc(x.host)}',${Number(x.port) || 0})">Join</button></div>`).join("")
+    : `<div class="faint" style="margin-top:14px">No hub answered on this network. ${S.os !== "android" ? `To make this computer the hub, open <a href="#" onclick="closeModal();go('settings');return false">Settings → Hub</a>.` : "Check the hub is on, or type its address."}</div>`;
+  modal(wizHead("Join your hub", "The hub is the always-on computer at home where every device's saves meet. Join it once and approve this device there.", step, steps) + joinState + `
+    <div style="margin-top:12px">${list}</div>
+    <div class="row" style="margin-top:10px"><input class="t" id="wHubHost" placeholder="or the hub's address"><button class="btn" onclick="wizJoin($('#wHubHost').value)">Join</button><button class="btn ghost" onclick="wizFindHubs()">Look again</button></div>
+    <details style="margin-top:16px"><summary class="muted" style="cursor:pointer">Use a Syncthing server instead of a hub</summary>${auto}
+    <div style="margin-top:12px"><summary class="muted" style="cursor:pointer">Enter the server details yourself</summary>
     <label class="f" style="margin-top:12px">Server address</label><input class="t" id="wUrl" placeholder="192.168.1.20 or https://nas.local:8384" value="${esc(S.settings.server.url || "")}">
     <label class="f">API key</label><input class="t" id="wKey" type="password" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="From the server's Syncthing: Actions → Settings → General"><button class="btn small ghost" type="button" onclick="toggleKey(this)" style="margin-top:4px">Show</button>
-    <div class="faint" style="font-size:12.5px;margin-top:6px">This is the server's own Syncthing, not the one on this device.</div></details>
-    <div id="wOut" class="hint"></div>
-    <div class="foot">${LATER}<button class="btn" onclick="wizTest()">Test</button><button class="btn primary" onclick="wizSave()">Connect</button></div>`);
+    <div class="faint" style="font-size:12.5px;margin-top:6px">This is the server's own Syncthing, not the one on this device.</div></div>
+      <div id="wOut" class="hint"></div><div class="row" style="margin-top:10px"><button class="btn" onclick="wizTest()">Test</button><button class="btn primary" onclick="wizSave()">Connect</button></div></details>
+    <div class="foot">${LATER}</div>`);
+  if (found === undefined) wizFindHubs();
+}
+async function wizFindHubs() {
+  window._wizHubs = undefined;
+  try { window._wizHubs = (await api("/api/hub", {action: "find"})).found || []; } catch (e) { window._wizHubs = []; }
+  if (window._wizServer && $("#scrim").classList.contains("on")) wizServer(1, 1);
+}
+async function wizJoin(host, port) {
+  if (!host) return toast("Type the hub's address first", "bad");
+  try { await api("/api/hub", {action: "join", host, port}); S = await api("/api/state"); wizServer(1, 1); }
+  catch (e) { toast(e.message, "bad"); }
 }
 async function wizCheck() { await api("/api/scan", {}); toast("Checking…"); setTimeout(refresh, 2500); }
 async function wizTest() {
@@ -996,6 +1077,61 @@ async function wizTest() {
   if (r.ok) $("#wUrl").value = r.url; return r.ok;
 }
 async function wizSave() { if (!(await wizTest())) return; await api("/api/settings", {server_url: $("#wUrl").value, server_key: $("#wKey").value}); closeModal(); toast("Connected. Scanning your device…", "ok"); await api("/api/scan", {}); refresh(); }
+
+
+/* ---------------- hub (live) ---------------- */
+const fmtB = n => { n = Number(n) || 0; const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(n < 10 ? 1 : 0) : Math.round(n)) + " " + u[i]; };
+const fmtR = n => n >= 1 ? fmtB(n) + "/s" : "idle";
+const fmtUp = s => s < 3600 ? Math.floor(s / 60) + " min" : s < 86400 ? Math.floor(s / 3600) + " h" : Math.floor(s / 86400) + " days";
+const EV = {saved: ["⬇", n => n > 1 ? `Saved ${n} files` : "Saved"], change: ["⇅", n => n > 1 ? `Sent ${n} batches of changes` : "Sent changes"],
+  online: ["●", () => "Came on board"], offline: ["○", () => "Went offline"], removed: ["✕", n => n > 1 ? `Removed ${n} files` : "Removed"], error: ["!", () => ""]};
+let hubTimer = null, hubSeen = 0;
+async function loadHubStats() {
+  clearTimeout(hubTimer);
+  if (view !== "hub") return;
+  try { renderHubStats(await api("/api/hub", {action: "stats"})); $("#hubLiveTag").style.display = ""; }
+  catch (e) {
+    $("#hubSubLive").textContent = /404|not found/i.test(e.message) ? "The hub runs an older SaveFerry without live stats; update it to see them." : "Can't reach the hub right now: " + e.message;
+    $("#hubLiveTag").style.display = "none";
+  }
+  hubTimer = setTimeout(loadHubStats, document.visibilityState === "visible" ? 3000 : 15000);
+}
+function renderHubStats(h) {
+  const T = h.totals || {};
+  const name = S.hub?.role === "hub" ? "This computer is the hub" : `Hub: ${S.hub?.joined || ""}`;
+  $("#hubSubLive").textContent = `${name} · up ${fmtUp(h.uptime || 0)}${h.disk ? " · " + fmtB(h.disk.free) + " free of " + fmtB(h.disk.total) : ""}`;
+  const q = h.queue || [];
+  $("#hubQueueBanner").innerHTML = q.length ? `<div class="banner warn">${ICON.alert}<div class="grow"><b>${q.length === 1 ? esc(q[0].name) + " asks" : q.length + " devices ask"} to come aboard.</b> <span class="muted">${q.map(r => esc(r.name) + " from " + esc(r.ip)).join(", ")}</span></div>${q.map(r => `<button class="btn small primary" onclick="hubAct('approve','${esc(r.id)}').then(loadHubStats)">Approve ${esc(r.name)}</button>`).join("")}</div>` : "";
+  const st = (n, l, dot) => `<div class="stat" style="cursor:default"><div class="n">${n}</div><div class="l"><span class="dot ${dot}"></span>${l}</div></div>`;
+  $("#hubStats").innerHTML = st(`${T.online || 0}<span class="faint" style="font-size:18px"> / ${T.devices || 0}</span>`, "Devices online", T.online ? "ok" : "")
+    + st(fmtB(T.bytes), `Saves kept · ${(T.files || 0).toLocaleString()} files`, "")
+    + st(`<span style="font-size:20px">↓ ${fmtR(T.in_rate)}</span>`, `Arriving now · ↑ ${fmtR(T.out_rate)} leaving`, T.in_rate + T.out_rate >= 1 ? "ok" : "")
+    + st(T.syncing ? T.syncing : (T.folders || 0), T.syncing ? "Folders syncing now" : "Folders kept", T.syncing ? "warn" : "");
+  $("#hubDevices").innerHTML = (h.devices || []).map(d => {
+    const pct = d.completion == null ? null : Math.floor(d.completion);
+    const where = d.online ? (d.address ? "online · " + esc(d.address.replace(/^tcp:\/\/|^quic:\/\//, "")) : "online") : "last seen " + ago(d.last_seen);
+    return `<div class="dev">${avatar(d.name).replace("</div>", `<i class="${d.online ? "on" : ""}"></i></div>`)}
+      <div class="grow"><div class="row" style="gap:8px"><b class="ell">${esc(d.name)}</b>${pct != null ? `<span class="pill ${pct >= 100 ? "ok" : "warn"}">${pct >= 100 ? "Up to date" : pct + "%"}</span>` : ""}</div>
+        <div class="faint ell" style="font-size:12.5px">${where}${d.need_bytes ? " · " + fmtB(d.need_bytes) + " to catch up" : ""}</div>
+        ${pct != null && pct < 100 ? `<div class="bar"><b style="width:${pct}%"></b></div>` : ""}</div>
+      <div class="rate">${d.online ? `<span class="down">↓ ${fmtR(d.in_rate)}</span><br><span class="up">↑ ${fmtR(d.out_rate)}</span>` : `<span class="faint">${fmtB(d.in_total + d.out_total)} moved</span>`}</div></div>`;
+  }).join("") || `<div class="empty" style="padding:20px">No devices yet. Install SaveFerry on a device at home and it will ask to join.</div>`;
+  const feed = h.feed || [];
+  const newest = feed[0]?.t || 0;
+  $("#hubFeed").innerHTML = feed.length ? feed.map(e => {
+    const [ic, label] = EV[e.kind] || ["·", () => ""];
+    const what = e.kind === "error" ? esc(e.text) : label(e.n) + (e.item && e.kind !== "change" ? `${e.n > 1 ? " · latest" : ""} <span class="mono" style="font-size:12px">${esc(e.item)}</span>` : "");
+    return `<div class="ev ${e.t > hubSeen && hubSeen ? "fresh" : ""}"><span class="ic ${e.kind}">${ic}</span><div class="grow" style="min-width:0">
+      <div class="ell">${e.device ? `<b>${esc(e.device)}</b> · ` : ""}${what}</div>${e.folder ? `<div class="faint ell" style="font-size:12px">${esc(e.folder)}</div>` : ""}</div><span class="t" title="${esc(when(e.t))}">${ago(e.t)}</span></div>`;
+  }).join("") : `<div class="empty" style="padding:24px">Quiet waters. Activity shows up here the moment a device saves.</div>`;
+  hubSeen = Math.max(hubSeen, newest);
+  const fs = h.folders || [];
+  $("#hubFolders").innerHTML = fs.length ? `<table class="ft"><tr><th>Folder</th><th>Last change</th><th style="text-align:right">Files</th><th style="text-align:right">Size</th><th></th></tr>` + fs.map(f => `<tr>
+    <td><b>${esc(f.label)}</b></td><td class="faint ell" style="max-width:280px">${f.last_at ? `${f.last_deleted ? "removed " : ""}<span class="mono" style="font-size:12px">${esc(f.last_file)}</span> · ${ago(f.last_at)}` : "—"}</td>
+    <td class="num">${(f.files || 0).toLocaleString()}</td><td class="num">${fmtB(f.bytes)}</td>
+    <td style="text-align:right">${f.errors ? `<span class="pill bad">${f.errors} error${f.errors > 1 ? "s" : ""}</span>` : /sync|scan/.test(f.state) ? `<span class="pill warn">${esc(f.state.replace("sync-preparing", "preparing"))}</span>` : f.need_bytes ? `<span class="pill warn">behind</span>` : `<span class="pill ok">ok</span>`}</td></tr>`).join("") + "</table>"
+    : `<div class="faint">No folders yet.</div>`;
+}
 
 /* ---------------- start ---------------- */
 go((location.hash || "#overview").slice(1));

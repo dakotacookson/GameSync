@@ -33,7 +33,7 @@ def main():
     a, b = os.path.join(base, "deviceA"), os.path.join(base, "deviceB")
     os.makedirs(a)
     os.makedirs(b)
-    entry = {"id": "gamesync-selftest", "name": "GameSync self-test", "folder_id": FID,
+    entry = {"id": "gamesync-selftest", "name": "SaveFerry self-test", "folder_id": FID,
              "server_dir": "_gamesync/selftest", "ignore": [], "platforms": {}}
     local, server, s = core.connect()
     ctx = engine.Context(local, server, s, [], [])

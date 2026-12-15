@@ -3,7 +3,7 @@ running its own Syncthing.
 
 * Its built-in Syncthing keeps the save folders under the hub's storage folder. Like on every
   device, it listens on 127.0.0.1 only.
-* The hub's GameSync opens one port on the home network (JOIN_PORT, HTTPS with the built-in
+* The hub's SaveFerry opens one port on the home network (JOIN_PORT, HTTPS with the built-in
   Syncthing's certificate):
     /hub/info          what this hub is
     /hub/join          a device asks to join; it waits in the queue
@@ -13,7 +13,7 @@ running its own Syncthing.
   Every approved device gets its own key. The hub swaps it for the real API key, which never
   leaves the hub, so one device can be removed without touching the others.
 * Devices find the hub with a broadcast on the home network (DISCOVERY_PORT): no address to type.
-* Joining needs approval: in `gamesync hub` on the hub, in the app on any device that already
+* Joining needs approval: in `saveferry hub` on the hub, in the app on any device that already
   joined, or for everyone for a few minutes ("open"), for setting up several devices at once.
 """
 import hashlib
@@ -222,7 +222,7 @@ def public_state():
 
 # --------------------------------------------------------------------------- the hub's web page
 # For a hub without a screen: https://<hub>:8766/ shows who asks to join, to approve them from any
-# browser at home. It needs the hub's web password (set with `gamesync hub password`); without one
+# browser at home. It needs the hub's web password (set with `saveferry hub password`); without one
 # the page only says how to set it.
 
 SESSION_S = 12 * 3600
@@ -273,17 +273,29 @@ def _session_ok(cookie_header):
 
 
 WEB_PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GameSync hub</title><style>
-body{font:15px system-ui,sans-serif;background:#14151b;color:#e8e8ef;margin:0;padding:24px;max-width:760px}
-h1{font-size:22px;margin:0 0 4px}.sub{color:#9a9bb0;margin:0 0 20px}.card{background:#1e2029;border-radius:12px;padding:16px;margin:0 0 14px}
-.row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #2a2c38}.row:last-child{border:0}.grow{flex:1}
-.faint{color:#8a8ba0;font-size:13px}button{background:#2c2f3d;color:#e8e8ef;border:0;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
-button.p{background:#7c6cff}input{background:#14151b;color:#e8e8ef;border:1px solid #3a3d4d;border-radius:8px;padding:9px;font:inherit}
-#err{color:#ff7a8a}</style></head><body>
-<h1>GameSync hub <span id="name" class="faint"></span></h1><p class="sub">Devices on your home network ask to join here. Approve the ones you know.</p>
-<div id="login" class="card" style="display:none"><p id="nopw" style="display:none">This hub has no web password yet. On the hub, run <code>gamesync hub password</code>.</p>
+<title>SaveFerry hub</title><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><defs><linearGradient id='sea' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%230b2f48'/><stop offset='1' stop-color='%2313a5b3'/></linearGradient></defs><rect width='24' height='24' rx='5.3' fill='url%28%23sea%29'/><g fill='%23fff'><path d='M3.5 14.5h17l-2.6 4.6-.7.8H6.8l-.7-.8z'/><path d='M11.4 3h1.2v11.5h-1.2z'/><path d='M13.2 4.6 19 13.3h-5.8z'/><path d='M10.8 6.6v6.7H6.2z'/></g><path d='M12.6 3l3 .9-3 .9z' fill='%23f2c46d'/><path d='M3 21.6q.9-1.1 1.8 0t1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0' fill='none' stroke='%23fff' stroke-opacity='.75' stroke-width='.95' stroke-linecap='round'/></svg>"><style>
+body{font:15px "Segoe UI",system-ui,sans-serif;background:#0a131c;color:#e6eef4;margin:0 auto;padding:28px 24px;max-width:780px;-webkit-font-smoothing:antialiased}
+.top{display:flex;gap:14px;align-items:center;margin:0 0 22px;padding-bottom:18px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='10'%3E%3Cpath d='M0 5q5-4 10 0t10 0 10 0 10 0' fill='none' stroke='%232b4052' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x 0 100%/40px 10px}
+.top svg{border-radius:10px;flex:none;box-shadow:0 6px 18px rgba(27,168,181,.3)}
+h1{font-size:22px;margin:0}.sub{color:#94a8b9;margin:2px 0 0}h3{font-size:15px;margin:0 0 6px}
+.card{background:#13212d;border:1px solid #213345;border-radius:14px;padding:18px;margin:0 0 14px}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #213345}.row:last-child{border:0}.grow{flex:1}
+.faint{color:#62788b;font-size:13px}button{background:#182836;color:#e6eef4;border:1px solid #2b4052;border-radius:9px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+button:hover{background:#1d2e3d}button.p{background:#1ba8b5;border-color:#1ba8b5;color:#fff}button.p:hover{background:#1696a2}
+input{background:#0e1923;color:#e6eef4;border:1px solid #2b4052;border-radius:9px;padding:9px 12px;font:inherit;outline:none}input:focus{border-color:#1ba8b5}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 14px}.tile{background:#13212d;border:1px solid #213345;border-radius:14px;padding:14px}
+.tile b{display:block;font-size:22px}.tile span{color:#94a8b9;font-size:12.5px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#62788b;margin-right:7px}.dot.on{background:#35c98a}
+.bar{height:4px;border-radius:4px;background:#213345;margin-top:5px;overflow:hidden}.bar i{display:block;height:100%;background:#1ba8b5}
+.mono{font-family:Consolas,monospace;font-size:12.5px}.ok{color:#35c98a}.warn{color:#f2a33a}.bad{color:#ff7a8a}
+.live{color:#35c98a;font-size:12px;font-weight:700;margin-left:8px}@media(max-width:640px){.tiles{grid-template-columns:repeat(2,1fr)}}
+code{background:#0e1923;border-radius:6px;padding:1px 6px}#err{color:#ff7a8a}</style></head><body>
+<div class="top"><svg width='40' height='40' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><defs><linearGradient id='sea' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#0b2f48'/><stop offset='1' stop-color='#13a5b3'/></linearGradient></defs><rect width='24' height='24' rx='5.3' fill='url(#sea)'/><g fill='#fff'><path d='M3.5 14.5h17l-2.6 4.6-.7.8H6.8l-.7-.8z'/><path d='M11.4 3h1.2v11.5h-1.2z'/><path d='M13.2 4.6 19 13.3h-5.8z'/><path d='M10.8 6.6v6.7H6.2z'/></g><path d='M12.6 3l3 .9-3 .9z' fill='#f2c46d'/><path d='M3 21.6q.9-1.1 1.8 0t1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0' fill='none' stroke='#fff' stroke-opacity='.75' stroke-width='.95' stroke-linecap='round'/></svg><div><h1>SaveFerry hub <span id="name" class="faint"></span></h1><p class="sub">Devices on your home network ask to come aboard here. Approve the ones you know.</p></div></div>
+<div id="login" class="card" style="display:none"><p id="nopw" style="display:none">This hub has no web password yet. On the hub, run <code>saveferry hub password</code>.</p>
 <form id="lf"><input type="password" id="pw" placeholder="Hub password" autocomplete="current-password"> <button class="p">Log in</button></form><p id="err"></p></div>
-<div id="main" style="display:none"><div class="card"><h3 style="margin-top:0">Waiting to join</h3><div id="queue"></div><div id="open" style="margin-top:10px"></div></div>
+<div id="main" style="display:none"><div class="tiles" id="tiles"></div>
+<div class="card"><h3 style="margin-top:0">Devices <span class="live">● live</span></h3><div id="devs"></div></div>
+<div class="card"><h3 style="margin-top:0">Live activity</h3><div id="feed" style="max-height:340px;overflow:auto"></div></div>
+<div class="card"><h3 style="margin-top:0">What the hub keeps</h3><div id="folders"></div></div><div class="card"><h3 style="margin-top:0">Waiting to join</h3><div id="queue"></div><div id="open" style="margin-top:10px"></div></div>
 <div class="card"><h3 style="margin-top:0">Joined devices</h3><div id="members"></div></div><button onclick="act({action:'logout'})">Log out</button></div>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -294,9 +306,19 @@ $("#queue").innerHTML=s.queue.length?s.queue.map(r=>`<div class="row"><div class
 $("#open").innerHTML=s.open_until?`Open joining until ${t(s.open_until)} <button onclick="act({action:'open',minutes:0})">Close</button>`:`<button onclick="act({action:'open',minutes:10})">Let everyone join for 10 minutes</button>`;
 $("#members").innerHTML=s.members.length?s.members.map(r=>`<div class="row"><div class="grow">${esc(r.name)}<div class="faint">${esc(r.ip||"")} · approved by ${esc(r.approved_by||"")}</div></div><button onclick="if(confirm('Remove ${esc(r.name)}? It stops syncing through this hub.'))act({action:'remove',id:'${esc(r.id)}'})">Remove</button></div>`).join(""):`<div class="faint">None yet.</div>`;
 }catch(e){$("#main").style.display="none";$("#login").style.display="";$("#nopw").style.display=e.j&&e.j.no_password?"":"none";$("#lf").style.display=e.j&&e.j.no_password?"none":""}}
+const B=n=>{n=Number(n)||0;const u=["B","KB","MB","GB","TB"];let i=0;while(n>=1024&&i<4){n/=1024;i++}return(i?n.toFixed(n<10?1:0):Math.round(n))+" "+u[i]},R=n=>n>=1?B(n)+"/s":"idle";
+const ago=ts=>{if(!ts)return"never";const s=Date.now()/1000-ts;return s<60?"just now":s<3600?Math.floor(s/60)+" min ago":s<86400?Math.floor(s/3600)+" h ago":Math.floor(s/86400)+" d ago"};
+const EVT={saved:n=>n>1?"Saved "+n+" files":"Saved",change:n=>n>1?"Sent "+n+" batches of changes":"Sent changes",online:()=>"Came on board",offline:()=>"Went offline",removed:n=>n>1?"Removed "+n+" files":"Removed",error:()=>""};
+async function live(){if($("#main").style.display!=="")return;try{const h=await call("/hub/web/stats"),T=h.totals||{};
+const tile=(v,l)=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`;
+$("#tiles").innerHTML=tile(`${T.online||0} / ${T.devices||0}`,"devices online")+tile(B(T.bytes),`saves kept · ${(T.files||0).toLocaleString()} files`)+tile("↓ "+R(T.in_rate),"arriving · ↑ "+R(T.out_rate))+tile(h.disk?B(h.disk.free):"-","free on the storage drive");
+$("#devs").innerHTML=(h.devices||[]).map(d=>{const p=d.completion==null?null:Math.floor(d.completion);return `<div class="row"><div class="grow"><span class="dot ${d.online?"on":""}"></span><b>${esc(d.name)}</b> <span class="${p>=100?"ok":"warn"}" style="font-size:13px">${p==null?"":p>=100?"up to date":p+"%"}</span><div class="faint">${d.online?"online":"last seen "+ago(d.last_seen)}${d.need_bytes?" · "+B(d.need_bytes)+" to catch up":""}</div>${p!=null&&p<100?`<div class="bar"><i style="width:${p}%"></i></div>`:""}</div><div class="mono faint" style="text-align:right">${d.online?"↓ "+R(d.in_rate)+"<br>↑ "+R(d.out_rate):""}</div></div>`}).join("")||`<div class="faint">No devices yet.</div>`;
+$("#feed").innerHTML=(h.feed||[]).map(e=>`<div class="row"><div class="grow">${e.device?`<b>${esc(e.device)}</b> · `:""}${e.kind==="error"?`<span class="bad">${esc(e.text)}</span>`:(EVT[e.kind]||(()=>""))(e.n)}${e.item&&e.kind!=="change"?` <span class="mono">${esc(e.item)}</span>`:""}${e.folder?`<div class="faint">${esc(e.folder)}</div>`:""}</div><span class="faint">${ago(e.t)}</span></div>`).join("")||`<div class="faint">Quiet waters. Activity shows up here the moment a device saves.</div>`;
+$("#folders").innerHTML=(h.folders||[]).map(f=>`<div class="row"><div class="grow"><b>${esc(f.label)}</b><div class="faint">${f.last_at?`<span class="mono">${esc(f.last_file)}</span> · ${ago(f.last_at)}`:"no changes yet"}</div></div><span class="faint">${(f.files||0).toLocaleString()} files · ${B(f.bytes)}</span> <span class="${f.errors?"bad":/sync|scan/.test(f.state)?"warn":"ok"}" style="font-size:13px;min-width:64px;text-align:right">${f.errors?f.errors+" error"+(f.errors>1?"s":""):/sync|scan/.test(f.state)?esc(f.state):"ok"}</span></div>`).join("");
+}catch(e){}}
 async function act(b){try{await call("/hub/web/act",b)}catch(e){alert(e.message)}load()}
-$("#lf").onsubmit=async e=>{e.preventDefault();$("#err").textContent="";try{await call("/hub/web/login",{password:$("#pw").value});$("#pw").value="";load()}catch(x){$("#err").textContent=x.message}};
-load();setInterval(()=>{if($("#main").style.display==="")load()},10000);
+$("#lf").onsubmit=async e=>{e.preventDefault();$("#err").textContent="";try{await call("/hub/web/login",{password:$("#pw").value});$("#pw").value="";await load();live()}catch(x){$("#err").textContent=x.message}};
+load().then(live);setInterval(()=>{if($("#main").style.display==="")load()},10000);setInterval(live,3000);
 </script></body></html>"""
 
 
@@ -313,7 +335,7 @@ def info(s):
 
 
 class JoinHandler(http.server.BaseHTTPRequestHandler):
-    server_version = "GameSync-hub"
+    server_version = "SaveFerry-hub"
 
     def log_message(self, *a):
         pass
@@ -361,7 +383,7 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
                 q = request_join(b.get("name"), b.get("device_id"), b.get("secret"), self.client_address[0])
                 self.server.log(f"[hub] {q['name']} ({self.client_address[0]}) asks to join"
                                 + (" - approved (open joining)" if q["status"] == "approved" else
-                                   f"; approve it with: gamesync hub approve {q['id']}"))
+                                   f"; approve it with: saveferry hub approve {q['id']}"))
                 return self._send(200, {"request": q["id"], "status": q["status"]})
             if u.path.startswith("/hub/join/") and method == "GET":
                 return self._send(200, status(u.path.rsplit("/", 1)[1], self.headers.get("X-Join-Secret")))
@@ -370,6 +392,9 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
                 return self._send(403, {"error": "this device has not been approved by the hub"})
             if u.path == "/hub/queue" and method == "GET":
                 return self._send(200, public_state())
+            if u.path == "/hub/stats" and method == "GET":
+                from . import hubstats                 # what an approved device's Hub view shows
+                return self._send(200, hubstats.snapshot())
             if u.path in ("/hub/approve", "/hub/deny", "/hub/open", "/hub/remove") and method == "POST":
                 b = json.loads(self._body() or b"{}")
                 if u.path == "/hub/approve":
@@ -416,6 +441,9 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
             return self._send(401, {"error": "log in first"})
         if u.path == "/hub/web/state" and method == "GET":
             return self._send(200, dict(public_state(), name=info(st.load())["name"]), headers=sec)
+        if u.path == "/hub/web/stats" and method == "GET":
+            from . import hubstats
+            return self._send(200, hubstats.snapshot(), headers=sec)
         if u.path == "/hub/web/act" and method == "POST":
             b = json.loads(self._body() or b"{}")
             a = b.get("action")
@@ -495,6 +523,8 @@ def serve(log):
         srv.socket = _tls().wrap_socket(srv.socket, server_side=True)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         threading.Thread(target=_answer_broadcasts, args=(lambda: info(st.load()), log), daemon=True).start()
+        from . import hubstats
+        hubstats.start(log)
         _started = True
         log(f"[hub] This machine is the hub: devices on the home network can find it and ask to "
             f"join (port {JOIN_PORT})")
@@ -538,7 +568,7 @@ def _home_ip():
 
 
 def find_hubs(timeout=2.0):
-    """GameSync hubs on the home network: [{name, hub_id, host, port, version}]. A hub heard
+    """SaveFerry hubs on the home network: [{name, hub_id, host, port, version}]. A hub heard
     through several network adapters is listed once, at the address on this device's own home
     network."""
     found = {}
@@ -600,7 +630,7 @@ def start_join(host, port, name, device_id):
     port = int(port or JOIN_PORT)
     hi = _call(host, port, "/hub/info")
     if hi.get("app") != "gamesync-hub":
-        raise ValueError(f"{host} is not a GameSync hub")
+        raise ValueError(f"{host} is not a SaveFerry hub")
     secret = secrets.token_urlsafe(24)
     r = _call(host, port, "/hub/join", {"name": name, "device_id": device_id, "secret": secret})
     d = {"host": host, "port": port, "hub_id": hi["hub_id"], "hub_name": hi["name"],
@@ -652,7 +682,7 @@ def member_call(s, path, body=None):
     """As an approved device: see or answer the hub's join queue."""
     srv = s.get("server") or {}
     if not srv.get("hub"):
-        raise ValueError("this device is not connected to a GameSync hub")
+        raise ValueError("this device is not connected to a SaveFerry hub")
     u = urllib.parse.urlsplit(srv["url"])
     return _call(u.hostname, u.port or JOIN_PORT, path, body, headers={"X-API-Key": srv["api_key"]})
 
@@ -688,7 +718,7 @@ def docker_storage(container_path="/storage"):
 
 
 def cli(args):
-    """gamesync hub [setup --storage DIR | off | list | approve ID | deny ID | open MIN | remove ID]
+    """saveferry hub [setup --storage DIR | off | list | approve ID | deny ID | open MIN | remove ID]
     With no command: a terminal screen showing who asks to join, to approve or turn them down."""
     from . import settings as st
     cmd = args.action or "watch"
@@ -699,7 +729,7 @@ def cli(args):
             if root:
                 print(f"Found the save folders of the Docker Syncthing '{name}': {root}")
         if not root:
-            raise SystemExit("Give the folder for the hub's saves: gamesync hub setup --storage /path/to/saves")
+            raise SystemExit("Give the folder for the hub's saves: saveferry hub setup --storage /path/to/saves")
         root = os.path.abspath(os.path.expanduser(root))
         if not os.path.isdir(root):
             raise SystemExit(f"{root} is not a folder")
@@ -707,9 +737,9 @@ def cli(args):
         st.update(hub=dict(s.get("hub") or {}, enabled=True, storage_root=root, name=args.name or "",
                            play_here=bool(args.play_here)),
                   syncthing_mode="builtin")
-        print(f"This machine is now the GameSync hub; saves are kept in {root}.")
-        print("Start (or restart) GameSync:  systemctl --user restart gamesync   (or: gamesync run --no-window)")
-        print("Then devices on your home network find it by themselves; approve them with: gamesync hub")
+        print(f"This machine is now the SaveFerry hub; saves are kept in {root}.")
+        print("Start (or restart) SaveFerry:  systemctl --user restart saveferry   (or: saveferry run --no-window)")
+        print("Then devices on your home network find it by themselves; approve them with: saveferry hub")
         return
     if cmd == "password":
         pw = args.arg or secrets.token_urlsafe(9)
@@ -721,12 +751,12 @@ def cli(args):
     if cmd == "off":
         s = st.load()
         st.update(hub=dict(s.get("hub") or {}, enabled=False))
-        print("Hub mode is off. Restart GameSync for it to take effect.")
+        print("Hub mode is off. Restart SaveFerry for it to take effect.")
         return
     if cmd == "watch":
         return _watch()
     if cmd in ("approve", "deny", "remove") and not args.arg:
-        raise SystemExit(f"which one? gamesync hub {cmd} ID   (see: gamesync hub list)")
+        raise SystemExit(f"which one? saveferry hub {cmd} ID   (see: saveferry hub list)")
     if cmd == "list":
         body = {"action": "queue"}
     elif cmd == "open":
@@ -747,7 +777,7 @@ def _local_api(body):
     except urllib.error.HTTPError as e:
         raise SystemExit(json.loads(e.read() or b"{}").get("error") or str(e))
     except OSError:
-        raise SystemExit("GameSync is not running on this machine (start it: gamesync run --no-window)")
+        raise SystemExit("SaveFerry is not running on this machine (start it: saveferry run --no-window)")
 
 
 def _render(st_):
@@ -768,7 +798,7 @@ def _render(st_):
 
 
 def _watch():
-    print("GameSync hub - devices asking to join. Commands: a ID (approve), d ID (turn down), "
+    print("SaveFerry hub - devices asking to join. Commands: a ID (approve), d ID (turn down), "
           "o MIN (let everyone in for MIN minutes), r ID (remove a device), Enter (refresh), q (quit)")
     while True:
         print("\n" + _render(_local_api({"action": "queue"})))

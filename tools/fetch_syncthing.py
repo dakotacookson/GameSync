@@ -1,4 +1,4 @@
-"""Download the Syncthing that GameSync bundles, check it, and unpack the program.
+"""Download the Syncthing that SaveFerry bundles, check it, and unpack the program.
 
     python tools/fetch_syncthing.py <platform> <dest-folder>
     platform: windows-amd64 | linux-amd64 | linux-arm64 | linux-arm | android

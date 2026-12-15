@@ -10,7 +10,8 @@ import re
 import sys
 import time
 
-APP_NAME = "GameSync"
+APP_NAME = "SaveFerry"
+OLD_APP_NAME = "GameSync"          # the app's earlier name: its data folder is moved on first start
 
 
 def os_name():
@@ -116,9 +117,47 @@ def data_dir():
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
     else:
         base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    d = os.path.join(base, APP_NAME)
-    os.makedirs(d, exist_ok=True)
-    return d
+    global _DATA_DIR
+    if _DATA_DIR is None:
+        _DATA_DIR = _migrated(base)
+    os.makedirs(_DATA_DIR, exist_ok=True)
+    return _DATA_DIR
+
+
+_DATA_DIR = None
+# Files that store the data folder's own full path (Syncthing's record of the catalog folder, the
+# conflict archive's index); rewritten when the folder moves.
+_PATH_FILES = (os.path.join("syncthing", "config.xml"), os.path.join("hub-syncthing", "config.xml"),
+               os.path.join("conflicts", "history.json"))
+
+
+def _migrated(base):
+    """The data folder, moved from the app's earlier name when only that one exists. If the move
+    fails (an older copy still running holds its files), the old folder is used as it is and the
+    move is tried again next start. Decided once per process so every caller agrees."""
+    new, old = os.path.join(base, APP_NAME), os.path.join(base, OLD_APP_NAME)
+    if os.path.isdir(new) or not os.path.isdir(old):
+        return new
+    try:
+        os.rename(old, new)
+    except OSError:
+        return old
+    for rel in _PATH_FILES:
+        f = os.path.join(new, rel)
+        try:
+            with open(f, encoding="utf-8") as h:
+                text = h.read()
+        except OSError:
+            continue
+        out = text
+        for a, b in ((old, new), (old.replace("\\", "\\\\"), new.replace("\\", "\\\\"))):
+            out = out.replace(a, b)
+        if out != text:
+            tmp = f + ".moving"
+            with open(tmp, "w", encoding="utf-8") as h:
+                h.write(out)
+            os.replace(tmp, f)
+    return new
 
 
 # --- time ------------------------------------------------------------------

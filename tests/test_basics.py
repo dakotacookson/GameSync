@@ -1,4 +1,5 @@
 """Offline tests: run with  python -m unittest discover -s tests -v"""
+import json
 import os
 import sys
 import unittest
@@ -72,3 +73,35 @@ class CatalogMerge(unittest.TestCase):
         self.assertEqual({l["id"] for l in m["links"]}, {"auto-triforce", "auto-peanuts"})
         self.assertEqual(set(m["x"]), {"retroarch", "dusk"})
         self.assertEqual(conflicts.merge({"v": 2}, {"v": 1})["v"], 2)
+
+
+class DataFolderMove(unittest.TestCase):
+    """The data folder made under the app's earlier name moves to the new one, paths inside follow."""
+    def test_old_folder_moves_and_recorded_paths_follow(self):
+        import tempfile
+        from gamesync import paths
+        base = tempfile.mkdtemp(prefix="saveferry-move-")
+        old = os.path.join(base, paths.OLD_APP_NAME)
+        os.makedirs(os.path.join(old, "syncthing")); os.makedirs(os.path.join(old, "conflicts"))
+        cat_old = os.path.join(old, "catalog")
+        with open(os.path.join(old, "syncthing", "config.xml"), "w", encoding="utf-8") as f:
+            f.write(f'<folder id="cat" path="{cat_old}"></folder>')
+        with open(os.path.join(old, "conflicts", "history.json"), "w", encoding="utf-8") as f:
+            json.dump([{"archived": os.path.join(cat_old, "x")}], f)
+        new = paths._migrated(base)
+        self.assertEqual(new, os.path.join(base, paths.APP_NAME))
+        self.assertFalse(os.path.exists(old))
+        cat_new = os.path.join(new, "catalog")
+        with open(os.path.join(new, "syncthing", "config.xml"), encoding="utf-8") as f:
+            self.assertIn(f'path="{cat_new}"', f.read())
+        with open(os.path.join(new, "conflicts", "history.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)[0]["archived"], os.path.join(cat_new, "x"))
+        self.assertEqual(paths._migrated(base), new)          # nothing left to move
+
+    def test_new_folder_wins_when_both_exist(self):
+        import tempfile
+        from gamesync import paths
+        base = tempfile.mkdtemp(prefix="saveferry-move-")
+        os.makedirs(os.path.join(base, paths.OLD_APP_NAME)); os.makedirs(os.path.join(base, paths.APP_NAME))
+        self.assertEqual(paths._migrated(base), os.path.join(base, paths.APP_NAME))
+        self.assertTrue(os.path.isdir(os.path.join(base, paths.OLD_APP_NAME)))

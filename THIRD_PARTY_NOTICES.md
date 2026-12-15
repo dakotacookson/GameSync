@@ -1,11 +1,11 @@
 # Third-party notices
 
-GameSync itself is licensed under the Apache License 2.0 (`LICENSE`).
+SaveFerry itself is licensed under the Apache License 2.0 (`LICENSE`).
 
 ## Syncthing (bundled in release builds)
 
 The Windows, Linux and Android releases include the official, unmodified Syncthing program
-(currently **v2.2.0**), which GameSync runs in the background so nobody has to install it.
+(currently **v2.2.0**), which SaveFerry runs in the background so nobody has to install it.
 
 - License: Mozilla Public License 2.0, full text in `licenses/MPL-2.0-syncthing.txt` (also shipped
   with every release build).
@@ -53,11 +53,11 @@ SOFTWARE.
 - [Steam store search](https://store.steampowered.com), [Wikipedia](https://en.wikipedia.org) and, with the user's own API key,
   [SteamGridDB](https://www.steamgriddb.com): cover art, looked up on demand and cached for 30 days.
 
-Cover art and titles belong to their respective owners. GameSync only displays them to the user on their own devices.
+Cover art and titles belong to their respective owners. SaveFerry only displays them to the user on their own devices.
 
 ## Save converters (`gamesync/convert/`)
 
-GameSync's converters are its own code. They follow save layouts and algorithms documented by
+SaveFerry's converters are its own code. They follow save layouts and algorithms documented by
 these projects, which we thank:
 
 - **mymc** by Ross Ridge, public domain: PS2 memory card layout and its error-correcting code

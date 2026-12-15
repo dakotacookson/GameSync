@@ -22,7 +22,7 @@ save file name, SonicNextSaveData.bin, so no title ID is needed).
 
 | Item | Why not |
 |---|---|
-| Opening locked `Android/data` folders (Shizuku) | Even if GameSync could read them through Shizuku, its built-in Syncthing still could not, so it would need a copy-through design (mirror into a shared folder and back). That can only be built and tested on a stock Android 11+ device; the AYN Thor already allows access. GameSync shows these apps as *Locked by Android* with the fix instead. |
+| Opening locked `Android/data` folders (Shizuku) | Even if SaveFerry could read them through Shizuku, its built-in Syncthing still could not, so it would need a copy-through design (mirror into a shared folder and back). That can only be built and tested on a stock Android 11+ device; the AYN Thor already allows access. SaveFerry shows these apps as *Locked by Android* with the fix instead. |
 | xemu (original Xbox) | Its saves live inside one multi-gigabyte disk image (`xbox_hdd.qcow2`) that xemu keeps open while running. Syncing it whole is slow and risks a half-written image; syncing per game needs a reader for the Xbox file system inside the image. |
 | Confirming paths marked unverified | Needs real installs; they only match folders that already exist until then. |
 
@@ -57,13 +57,13 @@ checksum-gated converters with round-trip tests, hub mode with approval, and 100
    - Detect it: report "this app's saves are locked by Android" instead of "not installed".
    - Use Shizuku where available (it can read and write `Android/data` on 11–16).
    - Otherwise, tell the user how to point the emulator's storage at a shared folder. Many emulators offer
-     this (Cemu, ARMSX2, M64Plus FZ, PPSSPP, Citron's Pathfinder save location), and GameSync then finds it
+     this (Cemu, ARMSX2, M64Plus FZ, PPSSPP, Citron's Pathfinder save location), and SaveFerry then finds it
      there.
 2. **Steam Deck front-end layouts.** These layouts aren't covered yet:
    - RetroDECK keeps every emulator's saves under `~/retrodeck/saves/<system>/` (per-system folders since
      0.5.0b), or under `<SD card>/retrodeck/saves`.
    - EmuDeck's `Emulation/saves/<emulator>` folders are **symlinks** to each emulator's real folder (for
-     example the RetroArch Flatpak). GameSync must resolve symlinks and never sync one save folder twice
+     example the RetroArch Flatpak). SaveFerry must resolve symlinks and never sync one save folder twice
      through two paths.
 3. **Unconfirmed rules.** These rules can't be confirmed on real installs yet:
    - Switch: 15 of 28.
@@ -106,7 +106,7 @@ checksum-gated converters with round-trip tests, hub mode with approval, and 100
 
 | Front end | Where saves go | Plan |
 |---|---|---|
-| RetroDECK | `~/retrodeck/saves/<system>/` | One rule set: each system folder maps to the matching GameSync identity |
+| RetroDECK | `~/retrodeck/saves/<system>/` | One rule set: each system folder maps to the matching SaveFerry identity |
 | EmuDeck | `Emulation/saves/*` symlinks → real emulator folders | Follow the links; never sync both paths |
 | ES-DE, Daijisho, Beacon | Don't store saves (they launch standalone emulators) | Nothing to do |
 | Lemuroid | `Android/data/…/files/saves` | Locked by Android (see 1.1); libretro-style names |
@@ -149,7 +149,7 @@ Every converter needs the game's own checksum, an exact round trip and a test on
 | Tool | What to borrow |
 |---|---|
 | RomM / Argosy | Compare by hash first, time second ("one timeline per slot, newest wins") to skip copies of identical files |
-| EmuSync | Shows each device's mapping of one save point; GameSync's library could show "this game, on these devices, at these paths" |
+| EmuSync | Shows each device's mapping of one save point; SaveFerry's library could show "this game, on these devices, at these paths" |
 | Ludusavi | Its manifest for PC games (see section 3) |
 
 ## 6. Phases

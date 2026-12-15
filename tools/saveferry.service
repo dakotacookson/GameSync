@@ -1,0 +1,23 @@
+# SaveFerry as a background service on Linux (servers, hubs, always-on machines).
+#
+# Install (as the user whose saves SaveFerry should manage):
+#   mkdir -p ~/.local/bin ~/.config/systemd/user
+#   cp saveferry ~/.local/bin/
+#   cp saveferry.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now saveferry
+#   loginctl enable-linger "$USER"     # keep it running without anyone logged in
+#
+# SaveFerry starts its built-in Syncthing itself; nothing else needs installing.
+[Unit]
+Description=SaveFerry (game-save sync, Syncthing built in)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/saveferry run --no-window
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -1,4 +1,4 @@
-"""The always-on GameSync agent: background scans, a local API, and the app window.
+"""The always-on SaveFerry agent: background scans, a local API, and the app window.
 
 The API listens on 127.0.0.1 only. Every request must name this host (blocks DNS
 rebinding) and every change must carry the X-GameSync header (a web page on
@@ -24,7 +24,7 @@ try:
     from ._version import VERSION              # written by the release build
 except ImportError:
     VERSION = "dev"
-FROZEN = getattr(sys, "frozen", False)         # running as the packaged GameSync.exe
+FROZEN = getattr(sys, "frozen", False)         # running as the packaged SaveFerry.exe
 
 
 # --------------------------------------------------------------------------- state
@@ -168,8 +168,8 @@ def _scan(auto_apply=False):
         core.apply_plan(p)
         p = core.build_plan(s)
     elif _catalog_only(p):
-        # Joining GameSync's own catalog touches no saves, so it never waits for the user.
-        core.log("Joining the GameSync catalog from the server")
+        # Joining SaveFerry's own catalog touches no saves, so it never waits for the user.
+        core.log("Joining the SaveFerry catalog from the server")
         core.apply_plan(p, only={"_catalog"})
         p = core.build_plan(s)
     if _repair(p):
@@ -179,15 +179,15 @@ def _scan(auto_apply=False):
         core.share_server_connection(p, s)
     except (SyncthingError, OSError) as ex:
         core.log(f"Could not share the server connection: {ex}")
-    # GameSync owns Syncthing: report the folders this device uses, then remove the ones no
-    # GameSync device uses (files are never touched).
+    # SaveFerry owns Syncthing: report the folders this device uses, then remove the ones no
+    # SaveFerry device uses (files are never touched).
     try:
         cleanup.publish(p, s.get("device_name") or "this device")
         if s.get("remove_unused_folders", True):
             if cleanup.run(p, core.log):
                 p = core.build_plan(s)
                 STATE.summary = _summarize(p)
-            # On GameSync's own Syncthing every folder is shared with the server only: anything
+            # On SaveFerry's own Syncthing every folder is shared with the server only: anything
             # else is left over from before (an old server, a device's old Syncthing).
             ctx = p["ctx"]
             if (ctx.server_id and STATE.summary.get("connected")
@@ -256,7 +256,7 @@ def _run_links():
         # Conflicts are settled within a minute (newest wins, the other copy archived), so a
         # conflict copy never lingers, and the catalog's shared lists are merged.
         if st.load().get("auto_resolve_conflicts", True):
-            conflicts.resolve("_catalog", "GameSync catalog", catalog.catalog_dir(), core.log)
+            conflicts.resolve("_catalog", "SaveFerry catalog", catalog.catalog_dir(), core.log)
             for eid, path in STATE.entry_paths.items():
                 conflicts.resolve(eid, (STATE.entries.get(eid) or {}).get("name", eid), path, core.log)
     except OSError as ex:
@@ -337,7 +337,7 @@ def _listen_server():
 
 
 def _drive():
-    """GameSync decides when saves move (see drive.py). It opens a sync window when a save here
+    """SaveFerry decides when saves move (see drive.py). It opens a sync window when a save here
     has finished changing, the moment the server holds a save from another device, and every
     15 minutes as a safety check. Conversions run while the folders are paused."""
     last = {}                                     # folder -> its files when its last window closed
@@ -466,7 +466,7 @@ def _find_hub():
                 h = hubs[0]
                 hub.start_join(h["host"], h["port"], s.get("device_name"), my_id)
                 core.log(f"[hub] Found the hub {h['name']} ({h['host']}) and asked to join; "
-                         "approve this device on the hub or in GameSync on a device that already joined")
+                         "approve this device on the hub or in SaveFerry on a device that already joined")
         except Exception as ex:
             core.log(f"[hub] {ex}")
             time.sleep(50)
@@ -486,7 +486,7 @@ def _loop():
             s = st.load()
             driving = s.get("gamesync_drives_sync", True)
             if not driving and time.time() >= STATE.next_links and STATE.entry_paths and                     not STATE.job["running"]:
-                _run_links()                      # (when GameSync drives, the drive thread does this)
+                _run_links()                      # (when SaveFerry drives, the drive thread does this)
             if time.time() >= STATE.next_scan and not STATE.job["running"] and not STATE.window_open:
                 STATE.next_scan = time.time() + max(60, int(s.get("interval_s", 300)))
                 _start_job("scan", lambda: _scan(auto_apply=bool(s.get("auto_apply"))))
@@ -514,7 +514,7 @@ def _run_suggestions():
 # --------------------------------------------------------------------------- windows helpers
 
 def _launcher(args):
-    """(target, arguments) for a shortcut that starts this copy of GameSync."""
+    """(target, arguments) for a shortcut that starts this copy of SaveFerry."""
     if FROZEN:
         return sys.executable, args
     return _pythonw(), f"-m gamesync {args}"
@@ -539,12 +539,25 @@ def _shortcut(lnk, args, desc):
 
 def _startup_lnk():
     return os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu",
-                        "Programs", "Startup", "GameSync.lnk")
+                        "Programs", "Startup", "SaveFerry.lnk")
 
 
 def _startmenu_lnk():
     return os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu",
-                        "Programs", "GameSync.lnk")
+                        "Programs", "SaveFerry.lnk")
+
+
+def _rename_shortcuts():
+    """Shortcuts made under the app's earlier name start this copy under the new one instead."""
+    for new, args, desc in ((_startup_lnk(), "run --no-window", "SaveFerry background sync"),
+                            (_startmenu_lnk(), "run", "SaveFerry")):
+        old = os.path.join(os.path.dirname(new), paths.OLD_APP_NAME + ".lnk")
+        if os.path.exists(old):
+            try:
+                _shortcut(new, args, desc)
+                os.remove(old)
+            except (OSError, subprocess.SubprocessError) as ex:
+                core.log(f"Could not rename the shortcut {old}: {ex}")
 
 
 def _pick_folder(initial=None):
@@ -586,7 +599,7 @@ def open_window(port):
 # --------------------------------------------------------------------------- http
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    server_version = "GameSync"
+    server_version = "SaveFerry"
 
     def log_message(self, *a):
         pass
@@ -727,6 +740,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                play_here=bool(b.get("play_here", True))),
                       syncthing_mode="builtin")
             return {"ok": True, "restart": True}
+        if act == "stats":                        # the Hub view: live numbers and activity
+            if s.get("hub", {}).get("enabled"):
+                from . import hubstats
+                return dict(hubstats.snapshot(), queue=hub.public_state()["queue"])
+            return hub.member_call(s, "/hub/stats")
         names = {"approve": "/hub/approve", "deny": "/hub/deny", "open": "/hub/open",
                  "remove": "/hub/remove", "queue": None}
         if act not in names:
@@ -951,13 +969,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def api_autostart(self, b):
         lnk = _startup_lnk()
         if b.get("enabled"):
-            _shortcut(lnk, "run --no-window", "GameSync background sync")
+            _shortcut(lnk, "run --no-window", "SaveFerry background sync")
         elif os.path.exists(lnk):
             os.remove(lnk)
         return {"ok": True, "enabled": os.path.exists(lnk)}
 
     def api_startmenu(self, b):
-        _shortcut(_startmenu_lnk(), "run", "GameSync")
+        _shortcut(_startmenu_lnk(), "run", "SaveFerry")
         return {"ok": True}
 
 
@@ -981,7 +999,9 @@ def main(open_window_now=True):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
     threading.Thread(target=_loop, daemon=True).start()
-    core.log(f"GameSync {VERSION} started on this device ({s.get('device_name')})")
+    core.log(f"SaveFerry {VERSION} started on this device ({s.get('device_name')})")
+    if paths.os_name() == "windows":
+        threading.Thread(target=_rename_shortcuts, daemon=True).start()
     if open_window_now:
         threading.Timer(0.5, open_window, args=(port,)).start()
     srv.serve_forever()

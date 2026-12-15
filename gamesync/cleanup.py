@@ -1,9 +1,9 @@
-"""GameSync owns Syncthing: folders it does not use are removed (their files are never touched).
+"""SaveFerry owns Syncthing: folders it does not use are removed (their files are never touched).
 
 Each device writes the folders it uses to the synced catalog (devices/<name>.json). Then:
-  * on this device, a Syncthing folder GameSync does not use is removed from Syncthing;
-  * on the server, a folder no GameSync device uses is removed from Syncthing, but only once
-    every GameSync device has reported recently, so a device that is offline (or still on an
+  * on this device, a Syncthing folder SaveFerry does not use is removed from Syncthing;
+  * on the server, a folder no SaveFerry device uses is removed from Syncthing, but only once
+    every SaveFerry device has reported recently, so a device that is offline (or still on an
     older version) never loses its folders.
 Removing a folder only stops syncing it; the files stay where they are.
 """
@@ -26,8 +26,8 @@ def _usage_dir():
 
 
 def in_use(p):
-    """Folder IDs this device's GameSync uses: every detected save folder, the catalog, and a
-    GameSync folder whose save folder is missing right now (an unplugged SD card or drive)."""
+    """Folder IDs this device's SaveFerry uses: every detected save folder, the catalog, and a
+    SaveFerry folder whose save folder is missing right now (an unplugged SD card or drive)."""
     ctx = p["ctx"]
     used = {CATALOG_ID}
     known = set()
@@ -69,7 +69,7 @@ def _reports():
 
 
 def _gamesync_devices():
-    """Devices running GameSync: those with a library snapshot in the catalog."""
+    """Devices running SaveFerry: those with a library snapshot in the catalog."""
     names = set()
     d = os.path.join(catalog.catalog_dir(), "library")
     try:
@@ -82,7 +82,7 @@ def _gamesync_devices():
 
 
 def run(p, log):
-    """Remove the Syncthing folders GameSync does not use. Returns what was removed."""
+    """Remove the Syncthing folders SaveFerry does not use. Returns what was removed."""
     ctx = p["ctx"]
     removed = []
     if not any(r.get("id") != "_catalog" for r in p["results"]):
@@ -96,11 +96,11 @@ def run(p, log):
             ctx.local.delete_folder(fid)
             ctx.local_folders.pop(fid, None)
             removed.append(("this device", f.get("label") or fid, f.get("path")))
-            log(f"[cleanup] Stopped syncing '{f.get('label') or fid}' on this device (not a GameSync "
+            log(f"[cleanup] Stopped syncing '{f.get('label') or fid}' on this device (not a SaveFerry "
                 f"folder); its files stay in {f.get('path')}")
         except SyncthingError as ex:
             log(f"[cleanup] Could not remove '{f.get('label') or fid}': {ex}")
-    # The server: only when every GameSync device has reported recently
+    # The server: only when every SaveFerry device has reported recently
     if not ctx.server:
         return removed
     reports = _reports()
@@ -109,7 +109,7 @@ def run(p, log):
     reporting = {catalog.slug(r.get("device") or "") for r in fresh.values()}
     missing = _gamesync_devices() - reporting
     if missing:
-        return removed                   # a GameSync device has not reported: wait for it
+        return removed                   # a SaveFerry device has not reported: wait for it
     used_anywhere = {CATALOG_ID}
     for r in fresh.values():
         used_anywhere |= set(r.get("folders") or [])
@@ -123,7 +123,7 @@ def run(p, log):
         try:
             ctx.server.delete_folder(f["id"])
             removed.append(("server", f.get("label") or f["id"], f.get("path")))
-            log(f"[cleanup] Stopped syncing '{f.get('label') or f['id']}' on the server (no GameSync "
+            log(f"[cleanup] Stopped syncing '{f.get('label') or f['id']}' on the server (no SaveFerry "
                 f"device uses it); its files stay on the server in {f.get('path')}")
         except SyncthingError as ex:
             log(f"[cleanup] Could not remove '{f.get('label') or f['id']}' from the server: {ex}")
@@ -132,7 +132,7 @@ def run(p, log):
 
 def prune_devices(st, keep, log, folder_ids=None):
     """Forget Syncthing devices that are no longer part of this setup (an old server, the old
-    Syncthing of a device that now uses GameSync's built-in one): they are taken off every folder
+    Syncthing of a device that now uses SaveFerry's built-in one): they are taken off every folder
     (or only `folder_ids`) and removed. `keep`: device IDs to keep (this device, its server, the
     hub's members). Only files' sharing changes; no file is touched. Returns the names removed."""
     keep = set(keep)

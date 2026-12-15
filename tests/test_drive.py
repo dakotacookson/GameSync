@@ -1,4 +1,4 @@
-"""GameSync drives syncing: folders stay paused and only move inside GameSync's windows."""
+"""SaveFerry drives syncing: folders stay paused and only move inside SaveFerry's windows."""
 import os
 import shutil
 import sys

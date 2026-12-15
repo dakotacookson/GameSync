@@ -18,7 +18,7 @@ class SyncthingError(Exception):
 
 class Unreachable(SyncthingError):
     """The Syncthing could not be reached (off, asleep, or another network). Not a fault:
-    GameSync waits and tries again."""
+    SaveFerry waits and tries again."""
     def __init__(self, msg, who="syncthing"):
         super().__init__(msg)
         self.who = who

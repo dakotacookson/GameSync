@@ -66,7 +66,7 @@ class Bundled(unittest.TestCase):
         self.assertEqual(self.b.resolve_mode({"syncthing_mode": "builtin"}, True), "builtin")
 
     def test_the_choice_is_remembered(self):
-        # A separate Syncthing slow to start after a reboot must not make GameSync start its own.
+        # A separate Syncthing slow to start after a reboot must not make SaveFerry start its own.
         s = {"syncthing_mode": "auto", "syncthing_resolved": "existing"}
         self.assertEqual(self.b.resolve_mode(s, existing_found=False), "existing")
 
@@ -133,7 +133,7 @@ class Bundled(unittest.TestCase):
         url, key = self.b.ensure_running(s)
         self.wait_ping(url, key)
         left = self.b.DEVICE.proc
-        self.b.DEVICE.proc = None                            # GameSync restarted; Syncthing did not
+        self.b.DEVICE.proc = None                            # SaveFerry restarted; Syncthing did not
         self.assertEqual(self.b.ensure_running(s), (url, key))
         self.assertIsNone(self.b.DEVICE.proc)                      # no second copy started
         left.kill()

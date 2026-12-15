@@ -1,8 +1,12 @@
-# GameSync
+<p align="center"><img src="assets/saveferry.svg" width="112" alt="SaveFerry's ship logo"></p>
 
-**Game saves that follow you between your PC, handheld, phone and Steam Deck, with almost no setup.**
+<h1 align="center">SaveFerry</h1>
 
-Install GameSync on an always-on computer (a NAS, home server, VM or spare PC) and on every device you play on.
+<p align="center"><b>Your game saves, ferried between your PC, handheld, phone and Steam Deck, with almost no setup.</b></p>
+
+<p align="center"><sub>Formerly GameSync. Updating from it is automatic: settings, backups and the link to your hub move over on first start.</sub></p>
+
+Install SaveFerry on an always-on computer (a NAS, home server, VM or spare PC) and on every device you play on.
 That's the setup. Each device finds its own emulators, PC ports and saves, works out what they are, and keeps
 them in step with every other device. It also keeps one game in step between two apps on the same device,
 converting between save formats where needed.
@@ -11,9 +15,9 @@ You never create sync folders, pick save locations, copy folder IDs or remember 
 
 | Platform | Download | Notes |
 |---|---|---|
-| **Windows** | `GameSync-<version>-windows.exe` | One file, Syncthing built in |
-| **Linux** (desktop, Steam Deck, servers) | `GameSync-<version>-linux-x86_64.tar.gz` / `-linux-arm64.tar.gz` | Ubuntu 20.04, Debian 11 or newer |
-| **Android** | `GameSync-<version>-android.apk` | Syncthing built in |
+| **Windows** | `SaveFerry-<version>-windows.exe` | One file, Syncthing built in |
+| **Linux** (desktop, Steam Deck, servers) | `SaveFerry-<version>-linux-x86_64.tar.gz` / `-linux-arm64.tar.gz` | Ubuntu 20.04, Debian 11 or newer |
+| **Android** | `SaveFerry-<version>-android.apk` | Syncthing built in |
 
 Get them from [Releases](../../releases).
 
@@ -22,10 +26,10 @@ Get them from [Releases](../../releases).
 ## Setup in two steps
 
 1. **Pick one always-on computer as the hub.** It keeps everyone's saves.
-   - Windows: open GameSync → Settings → *Hub* → *Make this computer the hub* and choose a storage folder.
-   - Linux: `gamesync hub setup --storage /path/to/saves`, then `systemctl --user enable --now gamesync`
+   - Windows: open SaveFerry → Settings → *Hub* → *Make this computer the hub* and choose a storage folder.
+   - Linux: `saveferry hub setup --storage /path/to/saves`, then `systemctl --user enable --now saveferry`
      (see [The hub](#the-hub)).
-2. **Install GameSync on each device you play on.** It finds the hub on your home network and asks to join.
+2. **Install SaveFerry on each device you play on.** It finds the hub on your home network and asks to join.
    You approve it once on the hub's web page, or from any device that already joined.
 
 Each device then scans, sets itself up and starts syncing. Review what it found and click **Apply**, or turn
@@ -42,7 +46,7 @@ most thorough:
    example `Documents\Xenia\content`, `~/.config/retroarch/saves` or `/storage/emulated/0/RetroArch/saves`. If the
    folder is there, the app is installed.
 2. **The app's own settings.** If you moved an app's save folder, its config file says where it went (for
-   example RetroArch's `savefile_directory`), and GameSync follows it.
+   example RetroArch's `savefile_directory`), and SaveFerry follows it.
 3. **A search of your drives.** It checks every drive, Steam libraries and installed programs for known
    program files (`xenia.exe`, `dolphin.exe`, `Spaghettify.exe`…) and takes the save folder relative to where
    each one sits. That's how portable installs like `D:\Games\RetroArch` are found. On Android it looks for
@@ -60,13 +64,13 @@ most thorough:
 links). Inside those, save folders are recognised by their own shape (a memory-card folder holding `Mcd001.ps2`,
 a Switch `nand/user/save` tree, `PSP/SAVEDATA`…), and links are followed to the real folder so nothing is synced
 twice. Launchers such as ES-DE, Daijisho, Pegasus, Cocoon and Beacon keep no saves of their own: they start your
-emulators, which GameSync finds as usual.
+emulators, which SaveFerry finds as usual.
 
 **Android:** apps that keep saves in their private `Android/data` folder can't be read by other apps on
-Android 11 and newer (some handhelds allow it anyway). GameSync shows these as *Locked by Android* and explains
+Android 11 and newer (some handhelds allow it anyway). SaveFerry shows these as *Locked by Android* and explains
 how to point the app at a normal folder instead of calling them missing.
 
-Anything still missed can be added once in the app (*Add*): pick the folder, and GameSync turns it into a rule
+Anything still missed can be added once in the app (*Add*): pick the folder, and SaveFerry turns it into a rule
 that also works on your other devices and shares it with them. Nobody adds the same thing twice.
 
 ### What's covered
@@ -90,7 +94,7 @@ that also works on your other devices and shares it with them. Nobody adds the s
 ## How it normalizes: one identity, any path
 
 A path means nothing on another machine: `D:\Games\RetroArch\saves`, `~/.config/retroarch/saves` and
-`/storage/emulated/0/RetroArch/saves` are the same thing. So GameSync gives every save location an
+`/storage/emulated/0/RetroArch/saves` are the same thing. So SaveFerry gives every save location an
 **identity**:
 
 - **Per app or system:** "RetroArch", "Switch saves", "Ship of Harkinian". Each identity has one folder ID that
@@ -109,7 +113,7 @@ A path means nothing on another machine: `D:\Games\RetroArch\saves`, `~/.config/
 
 ## What happens on each device
 
-| Situation | What GameSync does |
+| Situation | What SaveFerry does |
 |---|---|
 | Nobody has this app's saves yet | This device fills the hub's copy. |
 | The hub already has saves | The device joins: the hub's copy wins, except for files this device has that are newer. A zip backup is made first. |
@@ -120,7 +124,7 @@ A path means nothing on another machine: `D:\Games\RetroArch\saves`, `~/.config/
 ## One game, several apps
 
 Plain Syncthing only knows files, not games. When two apps on one device hold the same game in the same
-region, GameSync keeps them in step, and the normal sync then carries that save to your other devices.
+region, SaveFerry keeps them in step, and the normal sync then carries that save to your other devices.
 
 - **Same save format:** the newest copy is copied across.
 
@@ -156,15 +160,15 @@ is never linked with the N64 game.
 - Times are compared in UTC, so time zones never matter. A device with a wrong clock is detected and corrected
   for, files dated in the future never count as newest, and FAT/exFAT drives (which store local time) are
   flagged.
-- GameSync decides when anything moves. Save folders stay paused, and GameSync opens a short sync window once a
+- SaveFerry decides when anything moves. Save folders stay paused, and SaveFerry opens a short sync window once a
   save has finished changing (never mid-save), the moment another device's save reaches the hub, and every 15
   minutes as a safety check.
 - A zip backup is made before any folder changes, file versioning is on everywhere, and conflict copies are
   archived and restorable from the app, never deleted.
 
-## What GameSync does that Syncthing alone can't
+## What SaveFerry does that Syncthing alone can't
 
-| Syncthing alone | GameSync |
+| Syncthing alone | SaveFerry |
 |---|---|
 | You create every folder on every device by hand and match the IDs | Found and created automatically, with the same IDs everywhere |
 | You have to know where every emulator keeps saves on every OS | The catalog, config files, drive search and patterns know |
@@ -178,12 +182,12 @@ is never linked with the N64 game.
 ## Where you might still need to step in
 
 - **RetroArch saves are named after the ROM file.** Two names for the same game in the same region are kept in
-  step automatically, but a ROM GameSync can't identify (no recognisable title or ID) only syncs under its own
+  step automatically, but a ROM SaveFerry can't identify (no recognisable title or ID) only syncs under its own
   name.
-- **An app GameSync has never heard of,** that matches no pattern and saves somewhere unusual, needs one *Add*.
+- **An app SaveFerry has never heard of,** that matches no pattern and saves somewhere unusual, needs one *Add*.
   It then works on all your devices.
 - **Save locations not yet confirmed on a real install** are only used if the folder already exists, so
-  GameSync never creates folders on a guess.
+  SaveFerry never creates folders on a guess.
 - **Linking between apps** works for the games listed above. Every other game still syncs between devices,
   app by app.
 
@@ -202,10 +206,10 @@ is never linked with the N64 game.
 
 ## Install details
 
-- **Windows:** run `GameSync-<version>-windows.exe`. SmartScreen may warn because the app isn't code-signed
+- **Windows:** run `SaveFerry-<version>-windows.exe`. SmartScreen may warn because the app isn't code-signed
   yet: choose *More info → Run anyway*. Settings → *Start with Windows* keeps it running.
-- **Linux:** unpack the `.tar.gz` and run `./gamesync run` (it opens the app in your browser), or
-  `./gamesync run --no-window` on a machine without a screen. `gamesync.service` in the archive starts it at
+- **Linux:** unpack the `.tar.gz` and run `./saveferry run` (it opens the app in your browser), or
+  `./saveferry run --no-window` on a machine without a screen. `saveferry.service` in the archive starts it at
   boot with systemd (see the comments inside it).
 - **Android:** install the APK, and allow "manage all files" and "run in the background" when asked.
 
@@ -215,37 +219,40 @@ The hub is a Windows or Linux computer that stays on and keeps everyone's saves.
 approval queue.
 
 ```sh
-gamesync hub setup --storage /path/to/saves    # on a machine with a Syncthing in Docker, --storage is found by itself
-systemctl --user enable --now gamesync         # or: gamesync run --no-window
+saveferry hub setup --storage /path/to/saves    # on a machine with a Syncthing in Docker, --storage is found by itself
+systemctl --user enable --now saveferry         # or: saveferry run --no-window
 loginctl enable-linger "$USER"                 # keep it running when you are logged out
-gamesync hub                                   # see who asks to join; approve or turn them down
+saveferry hub                                   # see who asks to join; approve or turn them down
 ```
 
-- **Approving devices:** in `gamesync hub` on the hub, in GameSync on any device that already joined
-  (Settings → *Hub*), or on the hub's web page. For the web page, run `gamesync hub password` once, then open
+- **Watching it live:** the app's *Hub* page (on the hub and on every device that joined) and the hub's web page
+  show who is online, how far each device has synced, what is arriving right now, and every folder the hub
+  keeps, with its size and last change.
+- **Approving devices:** in `saveferry hub` on the hub, in SaveFerry on any device that already joined
+  (Settings → *Hub*), or on the hub's web page. For the web page, run `saveferry hub password` once, then open
   `https://<hub address>:8766/` in a browser at home (it warns once about the hub's own certificate).
-  `gamesync hub open 10` approves everyone who asks in the next 10 minutes.
-- **A hub that also plays games:** tick *This computer also plays games* (`gamesync hub setup --play-here` on
+  `saveferry hub open 10` approves everyone who asks in the next 10 minutes.
+- **A hub that also plays games:** tick *This computer also plays games* (`saveferry hub setup --play-here` on
   Linux). Its own saves then sync through the hub like any other device. It runs two built-in Syncthings, the
   hub's and the computer's own, which talk over 127.0.0.1.
 - **Firewall:** devices find the hub by a broadcast (UDP 21089) and ask to join over HTTPS (TCP 8766).
   Syncthing syncs on TCP/UDP 22000. Open these three on the hub.
-- **Security:** each approved device gets its own key, and `gamesync hub remove ID` shuts one device out
+- **Security:** each approved device gets its own key, and `saveferry hub remove ID` shuts one device out
   without touching the others. The hub's Syncthing never listens on the network, and its API key never leaves
   the hub. Devices can't stop the hub or read its settings.
 - **Cleanup:** removed devices, and old Syncthing identities left over from before (an old server, a device's
   previous Syncthing), are forgotten automatically. No file is touched.
-- **Without the screen:** `gamesync hub list | approve ID | deny ID | open MIN | remove ID | password [NEW] | off`.
+- **Without the screen:** `saveferry hub list | approve ID | deny ID | open MIN | remove ID | password [NEW] | off`.
 
 ### Already using Syncthing?
 
-Keep it. With Settings → *Syncthing* → *Automatic* (the default), GameSync uses the Syncthing a device already
+Keep it. With Settings → *Syncthing* → *Automatic* (the default), SaveFerry uses the Syncthing a device already
 has and starts its built-in one only where there is none. You can force either choice per device. An
 always-on Syncthing you already run, such as one on a NAS, also works as the server: enter its address and API
 key in Settings → *Sync server*.
 
-The built-in Syncthing runs hidden and only GameSync on that device can reach it. It listens on `127.0.0.1`,
-its API key is generated and kept by GameSync, and it has no web page.
+The built-in Syncthing runs hidden and only SaveFerry on that device can reach it. It listens on `127.0.0.1`,
+its API key is generated and kept by SaveFerry, and it has no web page.
 
 ---
 
@@ -258,8 +265,10 @@ python -m gamesync plan         # what would change (read-only)
 python -m unittest discover -s tests
 ```
 
-Python 3.10+, standard library only. Settings, backups and logs are in `%APPDATA%\GameSync` (Windows) or
-`~/.config/GameSync` (Linux). See [AGENTS.md](AGENTS.md) for the project layout, the rules that protect users'
+Python 3.10+, standard library only (the Python package is still named `gamesync`, so `python -m gamesync`).
+Settings, backups and logs are in `%APPDATA%\SaveFerry` (Windows) or `~/.config/SaveFerry` (Linux); a
+`GameSync` folder from before the rename is moved there on first start. `tools/make_icons.py` (needs Pillow)
+redraws the ship icon from the same shapes as `assets/saveferry.svg`. See [AGENTS.md](AGENTS.md) for the project layout, the rules that protect users'
 saves, and how to add an app to the catalog.
 
 Every push to `main` is tested, built for Windows, Linux and Android, and published as release
@@ -268,11 +277,11 @@ in `tools/fetch_syncthing.py` and refuses it unless its SHA-256 matches.
 
 ## License
 
-GameSync is licensed under the [Apache License 2.0](LICENSE). Release builds include the unmodified
+SaveFerry is licensed under the [Apache License 2.0](LICENSE). Release builds include the unmodified
 [Syncthing](https://syncthing.net) program, licensed under the [Mozilla Public License 2.0](licenses/MPL-2.0-syncthing.txt);
-its source code is at [github.com/syncthing/syncthing](https://github.com/syncthing/syncthing). GameSync is not
+its source code is at [github.com/syncthing/syncthing](https://github.com/syncthing/syncthing). SaveFerry is not
 affiliated with or endorsed by the Syncthing project. See [NOTICE](NOTICE) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Titles and box art belong to their owners and are only shown to you on your own devices. Data sources are
-listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). GameSync contains no games, ROMs or saves.
+listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). SaveFerry contains no games, ROMs or saves.

@@ -1,6 +1,6 @@
-"""Entry point for the packaged GameSync.exe (no console window).
+"""Entry point for the packaged SaveFerry.exe (no console window).
 
-Double-clicking runs the app; command-line use (GameSync.exe scan) still works."""
+Double-clicking runs the app; command-line use (SaveFerry.exe scan) still works."""
 import os
 import sys
 

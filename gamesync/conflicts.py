@@ -3,7 +3,7 @@
 When two devices change the same save before syncing, Syncthing keeps both:
   file.sav  and  file.sync-conflict-20261214-101500-ABCDEFG.sav
 The newer one stays in place (dates in the future count as oldest, since they come
-from a bad clock). The other is moved into GameSync's conflict archive, from
+from a bad clock). The other is moved into SaveFerry's conflict archive, from
 where it can be restored.
 """
 import datetime as dt
@@ -62,7 +62,7 @@ def _mtime(p, cutoff):
     return 0.0 if m > cutoff else m
 
 
-# GameSync's own shared lists in the catalog: a conflict merges them instead of picking one.
+# SaveFerry's own shared lists in the catalog: a conflict merges them instead of picking one.
 MERGED_FILES = {"site.json", "links.json", "meta_overrides.json"}
 
 

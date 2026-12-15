@@ -121,7 +121,7 @@ def _server_addresses(ctx):
 def _storage_root(configured, server_folders, server, from_hub=False):
     """Where new NAS folders go. Uses the setting if it is a real server path, otherwise
     the common parent of the server's existing folders, otherwise its default folder path.
-    A GameSync hub states its own storage folder (from_hub): used as given, Windows paths too."""
+    A SaveFerry hub states its own storage folder (from_hub): used as given, Windows paths too."""
     import posixpath
     if from_hub and configured:
         return configured.rstrip("/\\") or configured
@@ -169,7 +169,7 @@ def _shared_with(folder, device_id):
 LOCKED_NOTE = ("This app is installed, but Android keeps its saves in its private folder "
                "(Android/data/{pkg}), which other apps cannot open on Android 11 and newer. If the app "
                "has a setting for its data or storage folder, choose one in your normal storage (for "
-               "example a folder named after the app) and GameSync will find it there. Some handhelds "
+               "example a folder named after the app) and SaveFerry will find it there. Some handhelds "
                "allow this folder anyway; then it is found without changes.")
 
 
@@ -304,7 +304,7 @@ def plan(ctx, entries, families=()):
     if ctx.clock_skew:
         glob.append({"kind": "note", "text":
                      f"This device's clock is {abs(ctx.clock_skew) // 60} min "
-                     f"{'ahead of' if ctx.clock_skew > 0 else 'behind'} the server. GameSync corrects "
+                     f"{'ahead of' if ctx.clock_skew > 0 else 'behind'} the server. SaveFerry corrects "
                      f"for it when deciding which save is newest, but fix the clock (turn on automatic time)."})
 
     # Pairing.
@@ -315,16 +315,16 @@ def plan(ctx, entries, families=()):
                      "text": f"Let the server accept this device ({ctx.settings.get('device_name')})"})
 
     # The catalog itself is a synced folder.
-    cat_entry = {"id": "_catalog", "name": "GameSync catalog", "folder_id": catalog.CATALOG_FOLDER_ID,
+    cat_entry = {"id": "_catalog", "name": "SaveFerry catalog", "folder_id": catalog.CATALOG_FOLDER_ID,
                  "server_dir": catalog.CATALOG_SERVER_DIR, "ignore": ["*.tmp"]}
-    cat_det = {"state": "found", "path": catalog.catalog_dir(), "via": "GameSync data folder",
+    cat_det = {"state": "found", "path": catalog.catalog_dir(), "via": "SaveFerry data folder",
                "alternates": [], "future": []}
     results = [_plan_entry(ctx, cat_entry, cat_det)]
 
     # A new device first gets the household catalog: it says which existing NAS folder each
     # game or system uses here, so planning the saves before it arrives would guess.
     if catalog.CATALOG_FOLDER_ID in ctx.server_folders and catalog.CATALOG_FOLDER_ID not in ctx.local_folders:
-        glob.append({"kind": "note", "text": "Getting your GameSync catalog from the server first. "
+        glob.append({"kind": "note", "text": "Getting your SaveFerry catalog from the server first. "
                      "Your games appear here once it has arrived (usually within a minute)."})
         return glob, results
 
@@ -439,7 +439,7 @@ def _plan_entry(ctx, e, det):
         mixed = _mixed_layout(ctx, fid, det.get("path"))
         if mixed:
             notes.append(f"The NAS copy also contains '{mixed}/', so another device syncs this folder "
-                         f"from a higher level and its saves land in the wrong place. Install GameSync on "
+                         f"from a higher level and its saves land in the wrong place. Install SaveFerry on "
                          f"that device (it moves its folder to the right level), or check its Syncthing "
                          f"folder path.")
             res["mixed_layout"] = mixed

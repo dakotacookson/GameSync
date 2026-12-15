@@ -24,9 +24,12 @@ SITE_FILE = "site.json"
 
 def catalog_dir():
     if paths.os_name() == "android":
-        # Syncthing-Fork is a separate app and cannot see GameSync's private files, so the
+        # Syncthing-Fork is a separate app and cannot see SaveFerry's private files, so the
         # synced catalog lives in shared storage.
-        d = paths.expand("%SDCARD%/GameSync/catalog")
+        d = paths.expand("%SDCARD%/SaveFerry/catalog")
+        old = paths.expand(f"%SDCARD%/{paths.OLD_APP_NAME}/catalog")
+        if not os.path.isdir(d) and os.path.isdir(old):
+            d = old                      # made under the app's earlier name: Syncthing-Fork syncs it there
     else:
         d = os.path.join(paths.data_dir(), "catalog")
     os.makedirs(d, exist_ok=True)
