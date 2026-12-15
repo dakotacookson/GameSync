@@ -19,7 +19,7 @@ import shutil
 import time
 
 from . import catalog, convert, paths
-from .convert import ps2, sm64
+from .convert import ps2, sf64, sm64
 
 LINKS_FILE = "links.json"
 
@@ -548,6 +548,9 @@ def _codec(g):
 
 
 LUS_ARCHIVES = (".o2r", ".otr")     # libultraship ports keep these beside the program
+# Games whose libultraship port writes the save in PC byte order: (converter, end of the save
+# data, the port's format). The byte order of each file is read from its own checks.
+PC_ORDER_PORTS = {"sm64": (sm64, sm64.FILES_END, "lus-sm64"), "sf64": (sf64, sf64.SIZE, "lus-sf64")}
 
 
 def _whole_format(m, game, entry_paths):
@@ -555,24 +558,25 @@ def _whole_format(m, game, entry_paths):
     to leave that copy out. A file says its own byte order through its save markers; a blank or
     missing one goes by the app: default.sav beside a libultraship archive is a PC-order port."""
     fmt = m.get("format")
-    if not fmt or game != "sm64":
+    if not fmt or game not in PC_ORDER_PORTS:
         return f"{fmt}|{game}" if fmt else None
+    mod, data_end, lus = PC_ORDER_PORTS[game]
     if fmt.startswith("retroarch-n64:"):
-        return fmt + "|sm64"
+        return f"{fmt}|{game}"
     full = os.path.join(entry_paths[m["entry"]], m["rel"])
     try:
         with open(full, "rb") as fh:
             data = fh.read()
     except OSError:
         data = b""
-    order = sm64.byte_order(data)
+    order = mod.byte_order(data)
     if order is None:
-        if data and len(set(data[:sm64.FILES_END])) > 1:
+        if data and len(set(data[:data_end])) > 1:
             return None                          # has data but passes in neither order: never touched
-        lus = os.path.basename(full).lower() == "default.sav" and any(
+        is_lus = os.path.basename(full).lower() == "default.sav" and any(
             f.lower().endswith(LUS_ARCHIVES) for f in _listdir(os.path.dirname(full)))
-        order = "little" if lus else "big"
-    return "lus-sm64" if order == "little" else fmt + "|sm64"
+        order = "little" if is_lus else "big"
+    return lus if order == "little" else f"{fmt}|{game}"
 
 
 def _same_shape(members, entry_paths):
@@ -747,9 +751,11 @@ def _x360_saves(entries, entry_paths, links, by_id, changed):
     for eid, e in entries.items():
         x = (e.get("meta") or {}).get("x360") or {}
         root = entry_paths.get(eid)
-        if not (x.get("title") and x.get("file") and root):
+        if not (x.get("file") and root):
             continue
-        tid, name = x["title"].upper(), x["file"]
+        # Without a title ID the file name alone identifies the game (it must be the game's own,
+        # e.g. SonicNextSaveData.bin), so a container is only linked when it holds that exact file.
+        tid, name = (x.get("title") or "*").upper(), x["file"]
         members = [{"entry": eid, "rel": name}]
         for xid, xroot in xenia:
             for pat in (os.path.join(xroot, "*", tid, "00000001", "*", name),
@@ -758,6 +764,6 @@ def _x360_saves(entries, entry_paths, links, by_id, changed):
                     if os.path.isfile(f):
                         members.append({"entry": xid, "rel": os.path.relpath(f, xroot).replace("\\", "/")})
         if len(members) >= 2:
-            _put_link(links, by_id, changed, f"auto-x360-{tid.lower()}-{eid}",
+            _put_link(links, by_id, changed, f"auto-x360-{tid.lower().replace('*', 'any')}-{eid}",
                       f"{(e.get('meta') or {}).get('game') or e.get('name')} (Xbox 360)", None, members)
 

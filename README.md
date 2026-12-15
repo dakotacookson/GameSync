@@ -82,7 +82,7 @@ that also works on your other devices and shares it with them. Nobody adds the s
 | PlayStation 1–4, PSP, Vita | DuckStation, PCSX2 and ARMSX2/NetherSX2 on Android, RPCS3 (and Android PS3 emulators using its layout), shadPS4, PPSSPP, Vita3K |
 | Dreamcast / Saturn / arcade | Flycast, Redream, Mednafen, Yaba Sanshiro, MAME |
 | Xbox 360 | Xenia |
-| PC ports and recompilations | Ship of Harkinian, 2 Ship 2 Harkinian, SpaghettiKart, Ghostship, sm64coopdx, Dusk, Triforce, Unleashed Recompiled, every Xbox 360 `…Recomp`, OpenGOAL (Jak 1–3, X), every N64 recompilation, Harbour Masters ports (Starship…), Pokémon Infinite Fusion |
+| PC ports and recompilations | Ship of Harkinian, 2 Ship 2 Harkinian, SpaghettiKart, Ghostship, sm64coopdx, Dusk, Triforce, Unleashed Recompiled, every Xbox 360 `…Recomp`, OpenGOAL (Jak 1–3, X), every N64 recompilation, Harbour Masters ports, Starship, Marathon Recompiled, Pokémon Infinite Fusion |
 | Other | ScummVM |
 
 ---
@@ -131,6 +131,7 @@ region, GameSync keeps them in step, and the normal sync then carries that save 
   | Mario Kart 64 | SpaghettiKart ↔ RetroArch / plain N64 saves |
   | Any game with battery saves | The same game under two ROM names or two RetroArch cores, or in RetroArch and a standalone emulator (same file type and size only) |
   | Sonic Unleashed | Unleashed Recompiled ↔ Xenia (the same `SYS-DATA` file) |
+  | Sonic the Hedgehog (2006) | Marathon Recompiled ↔ Xenia (the same `SonicNextSaveData.bin`) |
   | Switch games | Peanuts Native ↔ Switch emulators (by title ID) |
 
 - **Different formats:** the save is converted.
@@ -140,6 +141,7 @@ region, GameSync keeps them in step, and the normal sync then carries that save 
   | Ocarina of Time | Ship of Harkinian ↔ N64 saves (RetroArch, plain chip files) | Slot by slot |
   | Majora's Mask | 2 Ship 2 Harkinian / Zelda64Recompiled ↔ N64 saves | Slot by slot |
   | Super Mario 64 | Ghostship / sm64coopdx ↔ N64 saves | Ghostship stores the save in PC byte order, sm64coopdx in cartridge order; the order is read from each file's own save markers |
+  | Star Fox 64 | Starship ↔ N64 saves | Starship stores its medal values and checksum in PC byte order; the checksum also tells which order a file is in |
   | Jak 1–3, X | OpenGOAL ↔ PCSX2 memory cards | The game's save bank inside the card |
 
 **Every conversion is checksum-gated.** The source must pass the game's own checks, converting it back must

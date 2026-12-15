@@ -1,6 +1,6 @@
 # Coverage plan: emulators, recompilations and ports to support
 
-## Done in v0.3.42
+## Done since this plan was written
 
 - Android: apps whose saves are in a private `Android/data` folder Android won't open are shown as *Locked by
   Android* with guidance (the app lists installed apps for this). Shape rules for ARMSX2/NetherSX2 memory
@@ -14,10 +14,23 @@
 - Linking: battery saves of the same game and region under two ROM names, two RetroArch cores, or RetroArch and a
   standalone emulator are kept in step (same file type and size only).
 
-Still open: Shizuku access to `Android/data`, a Starship converter (its 16-bit fields are stored in PC order),
-Marathon Recompiled ↔ Xenia (title ID to confirm), xemu (saves live inside one disk image), the Ludusavi PC-game
-manifest, and confirming the paths marked unverified on real installs.
+Also done (v0.3.47): Starship ↔ N64 Star Fox 64 (converter; Starship's medal values and checksum are in PC
+byte order, the checksum's fixed 0x95 byte tells the order), and Marathon Recompiled ↔ Xenia (matched by its own
+save file name, SonicNextSaveData.bin, so no title ID is needed).
 
+### What can't be done now, and why
+
+| Item | Why not |
+|---|---|
+| Opening locked `Android/data` folders (Shizuku) | Even if GameSync could read them through Shizuku, its built-in Syncthing still could not, so it would need a copy-through design (mirror into a shared folder and back). That can only be built and tested on a stock Android 11+ device; the AYN Thor already allows access. GameSync shows these apps as *Locked by Android* with the fix instead. |
+| xemu (original Xbox) | Its saves live inside one multi-gigabyte disk image (`xbox_hdd.qcow2`) that xemu keeps open while running. Syncing it whole is slow and risks a half-written image; syncing per game needs a reader for the Xbox file system inside the image. |
+| Confirming paths marked unverified | Needs real installs; they only match folders that already exist until then. |
+
+Out of scope for now (by decision): PC game saves (the Ludusavi manifest) and the Legion Go.
+
+---
+
+## The original audit (v0.3.41)
 
 Status at v0.3.41 (December 2026). This plan comes from an audit of the catalog and code, plus a survey of
 what is current on Windows, Linux (including the Steam Deck) and Android. Items marked **verify** come from

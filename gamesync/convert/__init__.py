@@ -15,17 +15,20 @@ Format names:
   opengoal:<game> / ps2card:<game> one Jak save bank (OpenGOAL file / PCSX2 card file)
   <eeprom format>|sm64             Super Mario 64's four save files inside a cartridge EEPROM
   lus-sm64                         the same in Ghostship's default.sav (little-endian fields)
+  <eeprom format>|sf64 / lus-sf64  Star Fox 64 in a cartridge EEPROM / in Starship's default.sav
 """
-from . import n64, ps2, sm64, zelda
+from . import n64, ps2, sf64, sm64, zelda
 
 
 # Games with a slot converter: N64 game code (first three letters) or title -> (codec, save chip).
-GAME_CODECS = {"CZL": ("oot", "sram"), "NZS": ("mm", "flash"), "NSM": ("sm64", "eeprom")}
+GAME_CODECS = {"CZL": ("oot", "sram"), "NZS": ("mm", "flash"), "NSM": ("sm64", "eeprom"),
+               "NFX": ("sf64", "eeprom")}
 SLOTS = {"oot": 3, "mm": 2}             # save files each game has (games not listed: whole save)
 
 GAME_TITLES = {"thelegendofzeldaocarinaoftime": ("oot", "sram"), "legendofzeldaocarinaoftime": ("oot", "sram"),
                "thelegendofzeldamajorasmask": ("mm", "flash"), "legendofzeldamajorasmask": ("mm", "flash"),
-               "supermario64": ("sm64", "eeprom")}
+               "supermario64": ("sm64", "eeprom"), "starfox64": ("sf64", "eeprom"),
+               "lylatwars": ("sf64", "eeprom")}
 
 
 class CannotConvert(Exception):
@@ -38,6 +41,8 @@ def _base(name):
         return f
     if name == "soh:json":
         return {"to_raw": zelda.soh_raw, "from_raw": zelda.soh_with, "equal": zelda.json_equal}
+    if name == "lus-sf64":
+        return {"to_raw": sf64.lus_raw, "from_raw": sf64.lus_with, "check": sf64.lus_check}
     if name == "lus-sm64":
         return {"to_raw": sm64.lus_raw, "from_raw": sm64.lus_with, "check": sm64.lus_check}
     if name == "2ship:json":
@@ -65,6 +70,8 @@ def _fmt(name):
     game, _, region = game.partition(".")
     if game == "sm64":
         get, put, check = sm64.raw_from_chip, sm64.chip_with, sm64.chip_check
+    elif game == "sf64":
+        get, put, check = sf64.raw_from_chip, sf64.chip_with, sf64.chip_check
     elif game == "oot":
         get, put, check = (lambda chip: zelda.oot_raw_from_chip(chip, slot, region),
                            lambda chip, raw: zelda.oot_chip_with(chip, slot, raw, region), zelda.oot_check)

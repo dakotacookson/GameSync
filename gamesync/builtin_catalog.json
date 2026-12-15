@@ -1821,6 +1821,80 @@
     "game": "Super Mario 64",
     "region": "us"
    }
+  },
+  {
+   "id": "starship",
+   "name": "Star Fox 64 (Starship)",
+   "kind": "game",
+   "source": "the project's source code: default.sav beside the program (libultraship), PC byte order for the medal values and checksum (sf64save.h, fox_save.c); US ROM only (README)",
+   "notes": "The save is the single file default.sav beside the program; everything else is ignored.",
+   "ignore": [
+    "!/default.sav",
+    "*"
+   ],
+   "platforms": {
+    "windows": [
+     {
+      "exe": [
+       "starship.exe"
+      ],
+      "save": "."
+     }
+    ],
+    "linux": [
+     {
+      "exe": [
+       "starship.appimage"
+      ],
+      "save": ".",
+      "unverified": true
+     }
+    ],
+    "android": []
+   },
+   "meta": {
+    "reader": "port",
+    "system": "n64",
+    "game": "Star Fox 64",
+    "region": "us"
+   }
+  },
+  {
+   "id": "marathonrecomp",
+   "name": "Sonic the Hedgehog 2006 (Marathon Recompiled)",
+   "kind": "game",
+   "source": "the project's source code (user/paths.h): save/SonicNextSaveData.bin in %APPDATA%/MarathonRecomp or ~/.config/MarathonRecomp; portable.txt keeps it beside the program",
+   "notes": "Runs the game's own save code, so its save is linked with a Xenia save container holding the same file name.",
+   "platforms": {
+    "windows": [
+     {
+      "exe": [
+       "marathonrecomp.exe"
+      ],
+      "installed_if": "portable.txt",
+      "save": "save"
+     },
+     {
+      "path": "%APPDATA%/MarathonRecomp/save",
+      "installed_if": "%APPDATA%/MarathonRecomp"
+     }
+    ],
+    "linux": [
+     {
+      "path": "%XDG_CONFIG%/MarathonRecomp/save",
+      "installed_if": "%XDG_CONFIG%/MarathonRecomp"
+     }
+    ],
+    "android": []
+   },
+   "meta": {
+    "reader": "port",
+    "system": "xbox360",
+    "game": "Sonic the Hedgehog (2006)",
+    "x360": {
+     "file": "SonicNextSaveData.bin"
+    }
+   }
   }
  ],
  "families": [

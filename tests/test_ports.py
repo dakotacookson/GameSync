@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from gamesync import convert  # noqa: E402
-from gamesync.convert import n64, sm64  # noqa: E402
+from gamesync.convert import n64, sf64, sm64  # noqa: E402
 
 
 def block(stars, order="big"):
@@ -40,6 +40,36 @@ def put(path, data, age_s):
 def get(path):
     with open(path, "rb") as fh:
         return fh.read()
+
+
+def sf64_save(planets, order="big"):
+    """A Star Fox 64 EEPROM: both copies, medals as u16 in `order`, checksum over those bytes."""
+    d = bytearray(0xFE)
+    d[0] = planets
+    for i in range(10):
+        d[0x4A + 2 * i:0x4C + 2 * i] = (0x0100 + i).to_bytes(2, order)
+    copy = bytes(d) + sf64.checksum(bytes(d)).to_bytes(2, order)
+    return copy * 2
+
+
+class StarFoxFormats(unittest.TestCase):
+    def test_cartridge_to_starship_and_back(self):
+        cart = sf64_save(0x5A)
+        port = convert.convert("n64:eeprom|sf64", cart, "lus-sf64", None)
+        self.assertEqual(port[0x4A:0x4C], bytes([0x00, 0x01]))      # medal 0x0100 as a PC writes it
+        self.assertEqual(port[0xFF], 0x95)                           # checksum high byte, PC order
+        self.assertEqual(sf64.byte_order(port), "little")
+        self.assertEqual(convert.convert("lus-sf64", port, "n64:eeprom|sf64", cart), cart)
+
+    def test_the_wrong_byte_order_is_refused(self):
+        with self.assertRaises(convert.CannotConvert):
+            convert.convert("n64:eeprom|sf64", sf64_save(1, "little"), "lus-sf64", None)
+
+    def test_a_damaged_copy_is_refused(self):
+        bad = bytearray(sf64_save(1))
+        bad[5] ^= 0x40
+        with self.assertRaises(convert.CannotConvert):
+            convert.convert("n64:eeprom|sf64", bytes(bad), "lus-sf64", None)
 
 
 class MarioFormats(unittest.TestCase):
@@ -156,6 +186,24 @@ class PortLinks(unittest.TestCase):
         self.sync()
         self.assertEqual(get(xen), b"RECOMP-SAVE" * 10)
 
+    def test_a_recomp_without_a_title_id_links_by_its_own_file_name(self):
+        ENTRIES["marathonrecomp"] = {"id": "marathonrecomp", "name": "Marathon", "meta": {
+            "reader": "port", "system": "xbox360", "game": "Sonic 2006",
+            "x360": {"file": "SonicNextSaveData.bin"}}}
+        self.paths["marathonrecomp"] = os.path.join(self.tmp, "marathonrecomp")
+        try:
+            xen = os.path.join(self.paths["xbox360"], "B13EBABEBABEBABE", "4D5307D1", "00000001", "Save",
+                               "SonicNextSaveData.bin")
+            other = os.path.join(self.paths["xbox360"], "B13EBABEBABEBABE", "11111111", "00000001", "X", "SYS-DATA")
+            put(xen, b"OLD" * 10, 5000)
+            put(other, b"UNRELATED", 5000)
+            put(os.path.join(self.paths["marathonrecomp"], "SonicNextSaveData.bin"), b"NEW" * 10, 10)
+            self.sync()
+            self.assertEqual(get(xen), b"NEW" * 10)
+            self.assertEqual(get(other), b"UNRELATED")
+        finally:
+            ENTRIES.pop("marathonrecomp")
+
     def test_no_xenia_container_means_no_link(self):
         put(os.path.join(self.paths["unleashedrecomp"], "SYS-DATA"), b"RECOMP-SAVE", 10)
         self.sync()
@@ -222,6 +270,18 @@ class SameFormat(unittest.TestCase):
         put(b, b"NEW!" * 2048, 10)
         self.sync()
         self.assertEqual(get(a), b"OLD!" * 2048)
+
+    def test_starship_links_to_a_us_cartridge_save_in_pc_order(self):
+        self.entries["starship"] = {"id": "starship", "name": "Starship", "meta": {
+            "reader": "port", "system": "n64", "game": "Star Fox 64", "region": "us"}}
+        self.paths["starship"] = os.path.join(self.tmp, "starship")
+        put(os.path.join(self.paths["starship"], "sf64.o2r"), b"PK", 0)
+        port = os.path.join(self.paths["starship"], "default.sav")
+        put(port, convert.convert("n64:eeprom|sf64", sf64_save(0x7F), "lus-sf64", None), 10)
+        srm = os.path.join(self.ra, "Star Fox 64 (USA).srm")
+        put(srm, convert.convert("n64:eeprom|sf64", sf64_save(1), "retroarch-n64:eeprom|sf64", None), 5000)
+        self.sync()
+        self.assertEqual(get(srm)[:0x200], sf64_save(0x7F))
 
     def test_sm64coopdx_links_as_a_us_cartridge_save(self):
         put(os.path.join(self.paths["sm64coopdx"], "sm64_save_file.bin"), eeprom(0x7F, "big"), 10)
