@@ -109,7 +109,7 @@ def default_library_roots():
             roots.append((d, 4))                       # the whole drive, system folders skipped
         for pf in {os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")}:
             if pf:
-                roots.append((pf, 2))
+                roots.append((pf, 4))            # e.g. Steam\Games\<emulator>\citron.exe
         roots += [(os.path.join(home, n), 4) for n in ("Desktop", "Downloads", "Documents", "Games")]
         roots.append((os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs"), 3))
         roots += [(p, 1) for p in _registry_install_dirs()]

@@ -76,7 +76,8 @@
    },
    "meta": {
     "reader": "files"
-   }
+   },
+   "alt_units": "files"
   },
   {
    "id": "switch",
@@ -234,7 +235,8 @@
    "meta": {
     "reader": "switch",
     "system": "switch"
-   }
+   },
+   "alt_units": "children"
   },
   {
    "id": "3ds",
@@ -335,6 +337,13 @@
    "meta": {
     "reader": "3ds",
     "system": "3ds"
+   },
+   "alt_units": {
+    "glob": [
+     "*/*/title/*/*",
+     "*/*/extdata/*/*"
+    ],
+    "skip": 2
    }
   },
   {
@@ -390,7 +399,8 @@
    "meta": {
     "reader": "files",
     "system": "nds"
-   }
+   },
+   "alt_units": "files"
   },
   {
    "id": "ds-desmume",
@@ -418,7 +428,8 @@
    "meta": {
     "reader": "files",
     "system": "nds"
-   }
+   },
+   "alt_units": "files"
   },
   {
    "id": "gamecube",
@@ -483,7 +494,8 @@
    "meta": {
     "reader": "gci",
     "system": "gc"
-   }
+   },
+   "alt_units": "files"
   },
   {
    "id": "gamecube-eur",
@@ -545,7 +557,8 @@
    "meta": {
     "reader": "gci",
     "system": "gc"
-   }
+   },
+   "alt_units": "files"
   },
   {
    "id": "wii",
@@ -610,6 +623,12 @@
    "meta": {
     "reader": "wii",
     "system": "wii"
+   },
+   "alt_units": {
+    "glob": [
+     "*/*"
+    ],
+    "skip": 0
    }
   },
   {
@@ -807,7 +826,8 @@
     "reader": "card",
     "system": "ps2"
    },
-   "notes": "On Android, ARMSX2/NetherSX2/AetherSX2 memory cards are the same .ps2 format and are found by their folder (memcards with Mcd001.ps2) wherever the app keeps them."
+   "notes": "On Android, ARMSX2/NetherSX2/AetherSX2 memory cards are the same .ps2 format and are found by their folder (memcards with Mcd001.ps2) wherever the app keeps them.",
+   "alt_units": "files"
   },
   {
    "id": "ps3",
@@ -852,7 +872,8 @@
    "meta": {
     "reader": "sfo",
     "system": "ps3"
-   }
+   },
+   "alt_units": "children"
   },
   {
    "id": "ps4",

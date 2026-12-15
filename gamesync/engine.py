@@ -376,7 +376,11 @@ def _plan_entry(ctx, e, det):
     alts = [a for a in det.get("alternates", []) if a["exists"] and a.get("newest")]
     for a in alts[:2]:
         when = dt.datetime.fromtimestamp(a["newest"]).strftime("%Y-%m-%d")
-        notes.append(f"Also found older saves at {a['path']} (last change {when}); not synced.")
+        if e.get("alt_units") and not paths.cloud_folder(a["path"]):
+            notes.append(f"Also found saves at {a['path']} (another install, last change {when}): kept in "
+                         f"step with this folder game by game, newest save wins.")
+        else:
+            notes.append(f"Also found older saves at {a['path']} (last change {when}); not synced.")
     if len(alts) > 2:
         notes.append(f"...and {len(alts) - 2} more older save folder(s); not synced.")
     res_alts = alts

@@ -810,3 +810,109 @@ def _x360_saves(entries, entry_paths, links, by_id, changed):
             _put_link(links, by_id, changed, f"auto-x360-{tid.lower().replace('*', 'any')}-{eid}",
                       f"{(e.get('meta') or {}).get('game') or e.get('name')} (Xbox 360)", None, members)
 
+
+
+# --------------------------------------------------------------------------- other installs
+# Every emulator for one system on a device is one save pool: Citron, yuzu and Eden are all
+# "Switch". The scan syncs one of their save folders with the hub; the others are merged with it
+# game by game: a game saved in only one emulator is copied to the rest, and where several have
+# the same game the newest save wins (the others archived first). The merged pool is what syncs.
+# How one game's save is found (entry "alt_units"):
+#   "children"                       each item right inside the save folder (Switch, PS3)
+#   "files"                          each save file (GameCube, DS, PS2, RetroArch)
+#   {"glob": [...], "skip": n}       folders matching the patterns; the first n path parts belong
+#                                    to the install (3DS console IDs) and are not part of the game
+
+
+def alternate_paths(results):
+    """{alt id: folder} for every other install of a system the scan found (with saves). Folders
+    inside a cloud folder are left out."""
+    out = {}
+    for r in results:
+        e, det = r.get("entry") or {}, r.get("detect") or {}
+        main = det.get("path")
+        if not main or not e.get("alt_units"):
+            continue
+        mn = os.path.normcase(os.path.abspath(main))
+        for a in det.get("alternates") or []:
+            ap = a.get("path")
+            if not (ap and a.get("exists") and a.get("newest") and os.path.isdir(ap)) or paths.cloud_folder(ap):
+                continue
+            an = os.path.normcase(os.path.abspath(ap))
+            if an == mn or an.startswith(mn + os.sep) or mn.startswith(an + os.sep):
+                continue
+            out[f"{r['id']}~{hashlib.sha1(an.encode()).hexdigest()[:8]}"] = ap
+    return out
+
+
+def _clean(name):
+    return not (name.startswith(".") or name.endswith(".gamesync-tmp") or TEMP_FILE.search(name)
+                or SKIP_COPY.search(os.sep + name))
+
+
+def _games(root, mode):
+    """{game key: (install prefix, rel)} for one install's save folder."""
+    if mode == "children":
+        return {n: ("", n) for n in _listdir(root) if _clean(n)}
+    if mode == "files":
+        return {f: ("", f) for f in (x.replace("\\", "/") for x in _files(root)) if _clean(os.path.basename(f))
+                and not SKIP_COPY.search(os.sep + f)}
+    out, skip = {}, int(mode.get("skip") or 0)
+    for pat in mode.get("glob") or []:
+        for hit in glob.glob(os.path.join(root, *pat.split("/"))):
+            if not os.path.isdir(hit) or SKIP_COPY.search(hit):
+                continue
+            parts = os.path.relpath(hit, root).replace("\\", "/").split("/")
+            out.setdefault("/".join(parts[skip:]), ("/".join(parts[:skip]), "/".join(parts)))
+    return out
+
+
+def _prefix(root, mode):
+    """An install's own leading folders (3DS console IDs), from its newest game; "" if none."""
+    if not isinstance(mode, dict) or not mode.get("skip"):
+        return ""
+    games = _games(root, mode)
+    if not games:
+        return None
+    newest = max(games.values(), key=lambda g: _snap(os.path.join(root, *g[1].split("/")), float("inf")) or (0,))
+    return newest[0]
+
+
+def ensure_alternates(entries, entry_paths, alt_paths, log):
+    """One link per game between a system's synced folder and its other installs here."""
+    by_entry = {}
+    for aid, ap in alt_paths.items():
+        by_entry.setdefault(aid.split("~")[0], []).append((aid, ap))
+    if not by_entry:
+        return []
+    links = load()
+    by_id = {lk["id"]: lk for lk in links}
+    changed = []
+    for eid, alts in sorted(by_entry.items()):
+        e, main = entries.get(eid) or {}, entry_paths.get(eid)
+        mode = e.get("alt_units")
+        if not main or not (mode in ("children", "files") or isinstance(mode, dict)):
+            continue
+        roots = [(eid, main)] + sorted(alts)
+        found = {rid: _games(root, mode) if os.path.isdir(root) else {} for rid, root in roots}
+        prefixes = {rid: _prefix(root, mode) for rid, root in roots}
+        for key in sorted({k for g in found.values() for k in g}):
+            members = []
+            for rid, _root in roots:
+                if key in found[rid]:
+                    rel = found[rid][key][1]
+                else:
+                    pre = prefixes[rid]
+                    if pre is None:                      # no console folder yet: nowhere to put it
+                        continue
+                    rel = (pre + "/" if pre else "") + key
+                members.append({"entry": rid, "rel": rel})
+            if len(members) < 2:
+                continue
+            lid = "alt-" + hashlib.sha1(f"{eid}/{key}".encode()).hexdigest()[:12]
+            _put_link(links, by_id, changed, lid, f"{e.get('name', eid)}: {key} (every emulator here)", None, members)
+    if changed:
+        _save(links)
+        log(f"[link] Merging {len(changed)} game save(s) across every emulator of the same system on "
+            f"this device (newest save of each game wins)")
+    return changed

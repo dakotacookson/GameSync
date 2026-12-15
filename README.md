@@ -161,6 +161,10 @@ is never linked with the N64 game.
 - Times are compared in UTC, so time zones never matter. A device with a wrong clock is detected and corrected
   for, files dated in the future never count as newest, and FAT/exFAT drives (which store local time) are
   flagged.
+- Several emulators for one system on a device (Citron, yuzu and Eden are all Switch) are one save pool: every
+  game from every one of them is merged, the newest save of each game wins (the others archived first), and the
+  merged pool is what syncs with the hub and comes back to every emulator. Ryujinx stores saves by save index
+  rather than game ID and is not merged yet.
 - Save folders inside a cloud-sync folder (OneDrive, Dropbox, Google Drive, iCloud Drive, Nextcloud, pCloud, MEGA,
   Box) are never synced: two sync tools on the same files fight. SaveFerry shows "In a cloud folder: move it"
   and says how to move that app's saves out (Xenia: its portable mode).

@@ -43,6 +43,7 @@ class State:
         self.dialog_lock = threading.Lock()
         self.library = {"running": False, "games": None, "time": None, "error": None}
         self.entry_paths = {}            # entry id -> save folder on this device
+        self.alt_paths = {}              # "entry~hash" -> another install's save folder (same system)
         self.folder_entries = {}         # Syncthing folder id -> entry id
         self.window_open = False         # a sync window is open (no setup job may start)
         self.drive = {"folders": {}, "last_window": 0}   # shown in /api/state
@@ -201,6 +202,7 @@ def _scan(auto_apply=False):
     found = [r for r in p["results"] if r["id"] != "_catalog" and r["detect"].get("path")
              and r["detect"].get("state") in ("found", "installed")]
     STATE.entry_paths = {r["id"]: r["detect"]["path"] for r in found}
+    STATE.alt_paths = links.alternate_paths(found)
     STATE.folder_entries = {r["folder_id"]: r["id"] for r in found if r.get("folder_id")}
     STATE.entries = {r["id"]: r["entry"] for r in found}
     _run_links()
@@ -253,7 +255,8 @@ def _run_links():
     STATE.next_links = time.time() + 60
     try:
         links.ensure_auto(STATE.entries, STATE.entry_paths, core.log)
-        links.run(STATE.entry_paths, core.log)
+        links.ensure_alternates(STATE.entries, STATE.entry_paths, STATE.alt_paths, core.log)
+        links.run({**STATE.entry_paths, **STATE.alt_paths}, core.log)
         # Conflicts are settled within a minute (newest wins, the other copy archived), so a
         # conflict copy never lingers, and the catalog's shared lists are merged.
         if st.load().get("auto_resolve_conflicts", True):

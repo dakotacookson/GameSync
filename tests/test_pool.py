@@ -1,0 +1,110 @@
+"""Every emulator of one system on a device is one save pool: merged game by game, newest wins."""
+import os
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+DAY = 86400
+
+
+class Pool(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="saveferry-pool-")
+        os.environ["GAMESYNC_DATA"] = os.path.join(self.tmp, "data")
+        from gamesync import links
+        self.links = links
+        self.log = []
+
+    def tearDown(self):
+        os.environ.pop("GAMESYNC_DATA", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def put(self, root, rel, text, age):
+        p = os.path.join(root, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as fh:
+            fh.write(text)
+        t = time.time() - age
+        os.utime(p, (t, t))
+
+    def get(self, root, rel):
+        p = os.path.join(root, *rel.split("/"))
+        if not os.path.exists(p):
+            return None
+        with open(p) as fh:
+            return fh.read()
+
+    def merge(self, eid, mode, main, alts):
+        entries = {eid: {"id": eid, "name": eid, "alt_units": mode}}
+        alt_paths = {f"{eid}~{i}": a for i, a in enumerate(alts)}
+        self.links.ensure_alternates(entries, {eid: main}, alt_paths, self.log.append)
+        self.links.run({eid: main, **alt_paths}, self.log.append)
+        return alt_paths
+
+    def test_switch_emulators_are_one_pool(self):
+        citron, yuzu = os.path.join(self.tmp, "citron"), os.path.join(self.tmp, "yuzu")
+        self.put(citron, "0100F2C0115B6000/slot_01/progress.sav", "totk new (citron)", 60)
+        self.put(yuzu, "0100F2C0115B6000/slot_01/progress.sav", "totk old (yuzu)", 3 * DAY)
+        self.put(citron, "01006A800016E000/save_data/system_data.bin", "smash old (citron)", 5 * DAY)
+        self.put(yuzu, "01006A800016E000/save_data/system_data.bin", "smash new (yuzu)", DAY)
+        self.put(yuzu, "0100000000010000/save.bin", "odyssey only in yuzu", 2 * DAY)
+        self.merge("switch", "children", citron, [yuzu])
+        for root in (citron, yuzu):
+            self.assertEqual(self.get(root, "0100F2C0115B6000/slot_01/progress.sav"), "totk new (citron)")
+            self.assertEqual(self.get(root, "01006A800016E000/save_data/system_data.bin"), "smash new (yuzu)")
+            self.assertEqual(self.get(root, "0100000000010000/save.bin"), "odyssey only in yuzu")
+        arch = [f for _d, _s, fs in os.walk(os.path.join(self.tmp, "data", "linked")) for f in fs]
+        self.assertEqual(sorted(arch), ["progress.sav", "system_data.bin"])      # replaced copies kept
+
+    def test_3ds_matches_games_across_console_ids(self):
+        a, b = os.path.join(self.tmp, "azahar"), os.path.join(self.tmp, "citra")
+        self.put(a, "AAAA/1111/title/00040000/00055D00/data/00000001/main", "pokemon new", 60)
+        self.put(b, "BBBB/2222/title/00040000/00055D00/data/00000001/main", "pokemon old", DAY)
+        self.put(b, "BBBB/2222/extdata/00000000/00000EDF/user/x/a.dat", "smash extdata", DAY)
+        self.merge("3ds", {"glob": ["*/*/title/*/*", "*/*/extdata/*/*"], "skip": 2}, a, [b])
+        self.assertEqual(self.get(b, "BBBB/2222/title/00040000/00055D00/data/00000001/main"), "pokemon new")
+        self.assertEqual(self.get(a, "AAAA/1111/extdata/00000000/00000EDF/user/x/a.dat"), "smash extdata")
+        self.assertFalse(os.path.exists(os.path.join(a, "BBBB")))       # never under another console's IDs
+
+    def test_file_systems_merge_each_file(self):
+        a, b = os.path.join(self.tmp, "dolphin1"), os.path.join(self.tmp, "dolphin2")
+        self.put(a, "01-GZLE-gczelda.gci", "ww new", 60)
+        self.put(b, "01-GZLE-gczelda.gci", "ww old", DAY)
+        self.put(b, "01-GALE-SuperSmashBros.gci", "melee only here", DAY)
+        self.merge("gamecube", "files", a, [b])
+        self.assertEqual(self.get(b, "01-GZLE-gczelda.gci"), "ww new")
+        self.assertEqual(self.get(a, "01-GALE-SuperSmashBros.gci"), "melee only here")
+
+    def test_identical_saves_are_left_alone(self):
+        a, b = os.path.join(self.tmp, "a"), os.path.join(self.tmp, "b")
+        self.put(a, "0100F2C0115B6000/s.sav", "same", DAY)
+        self.put(b, "0100F2C0115B6000/s.sav", "same", DAY)
+        self.merge("switch", "children", a, [b])
+        self.assertEqual([f for _d, _s, fs in os.walk(os.path.join(self.tmp, "data", "linked")) for f in fs], [])
+
+
+class Alternates(unittest.TestCase):
+    def test_only_other_installs_with_saves_outside_cloud_folders(self):
+        from gamesync import links, paths
+        tmp = tempfile.mkdtemp()
+        main, alt, empty, inside = (os.path.join(tmp, n) for n in ("main", "alt", "empty", os.path.join("main", "x")))
+        for d in (main, alt, empty, inside):
+            os.makedirs(d, exist_ok=True)
+        cloud = os.path.join(os.path.expanduser("~"), "OneDrive", "Saves")
+        r = {"id": "switch", "entry": {"alt_units": "children"}, "detect": {"path": main, "alternates": [
+            {"path": alt, "exists": True, "newest": 5}, {"path": empty, "exists": True, "newest": 0},
+            {"path": inside, "exists": True, "newest": 5}, {"path": cloud, "exists": True, "newest": 5}]}}
+        from unittest import mock
+        with mock.patch.object(paths, "cloud_folder", side_effect=lambda p: "OneDrive" if "OneDrive" in p else None):
+            got = links.alternate_paths([r])
+        self.assertEqual(list(got.values()), [alt])
+        self.assertEqual(links.alternate_paths([dict(r, entry={})]), {})      # systems without a unit: none
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
