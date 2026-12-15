@@ -668,6 +668,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "/api/entry": self.api_entry, "/api/entry/delete": self.api_entry_delete,
             "/api/suggestions": self.api_suggestions, "/api/dismiss": self.api_dismiss,
             "/api/open": self.api_open, "/api/conflicts/restore": self.api_restore,
+                  "/api/conflicts/clear": self.api_conflicts_clear,
             "/api/autostart": self.api_autostart, "/api/startmenu": self.api_startmenu,
             "/api/library/refresh": self.api_library_refresh, "/api/meta/search": self.api_meta_search,
             "/api/meta/fix": self.api_meta_fix, "/api/meta/reset": self.api_meta_reset,
@@ -1003,6 +1004,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             subprocess.Popen(["xdg-open", p])
         return {"ok": True}
+
+    def api_conflicts_clear(self, b):
+        n, deleted = conflicts.clear()
+        core.log(f"Cleared {n} conflicts from the list ({deleted} merged settings copies deleted; "
+                 "archived game saves are kept)")
+        return {"ok": True, "cleared": n, "deleted": deleted}
 
     def api_restore(self, b):
         target = conflicts.restore(int(b["index"]))

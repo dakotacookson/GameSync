@@ -349,7 +349,7 @@ table.ft td.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--m
   <section class="view" id="view-activity">
     <div class="head"><div class="grow"><h1>Activity</h1><p>What SaveFerry has been doing, and every conflict it resolved.</p></div></div>
     <div class="card" id="jobCard"></div>
-    <div class="card"><h2>Conflicts</h2><p class="sub">When two devices change the same save before syncing, the newer copy is kept and the other is archived. Nothing is deleted.</p><div id="conflictList"></div></div>
+    <div class="card"><div class="row"><div class="grow"><h2>Conflicts</h2><p class="sub">When two devices change the same save before syncing, the newer copy is kept and the other is archived. Nothing is deleted.</p></div><button class="btn small" id="btnClearConf" onclick="clearConflicts()" hidden>Clear</button></div><div id="conflictList"></div></div>
     <div class="card"><div class="row" style="margin-bottom:10px"><div class="grow"><h2 style="margin:0">Log</h2></div><button class="btn small" id="btnLog">Refresh</button></div><div class="log" id="logBox">Loading…</div></div>
   </section>
 
@@ -517,7 +517,7 @@ let selected = null;
 function renderOverview(es, pending, job) {
   const here = es.filter(e => e.state !== "absent" && e.status !== "not on this device");
   const synced = es.filter(e => e.status === "ready");
-  const recentConf = (S.conflicts || []).filter(c => c.time > Date.now() / 1000 - 7 * 86400);
+  const recentConf = (S.conflicts || []).filter(c => !settingsMerge(c) && c.time > Date.now() / 1000 - 7 * 86400);
   $("#ovSub").textContent = `${S.device || "This device"} · ${here.length} games and systems found here`;
   // banner
   let b = "";
@@ -738,10 +738,18 @@ function renderActivity() {
   $("#jobCard").innerHTML = job.running
     ? `<div class="row"><span class="spin" style="color:var(--accent2)">${ICON.sync}</span><div class="grow"><h2 style="margin:0">${job.kind === "apply" ? "Applying changes" : "Scanning"}</h2><div class="muted">Started ${ago(job.started)}</div></div></div><div class="progress"><i></i></div><div class="log" style="margin-top:14px;max-height:240px">${(job.lines || []).slice(-40).map(fmtLine).join("\n")}</div>`
     : `<div class="row"><span style="color:var(--ok)">${ICON.check}</span><div class="grow"><h2 style="margin:0">Idle</h2><div class="muted">Last ${esc(job.kind || "scan")} ${job.finished ? ago(job.finished) : "not run yet"} · next scan ${S.next_scan > Date.now() / 1000 ? "in " + Math.max(1, Math.round((S.next_scan - Date.now() / 1000) / 60)) + " min" : "soon"}</div></div><button class="btn" onclick="$('#btnScan').click()">Scan now</button></div>`;
-  const cs = S.conflicts || [];
-  $("#conflictList").innerHTML = cs.length ? cs.map(c => `<div class="sugg"><div class="grow"><b>${esc(c.name)}</b> <span class="faint">· ${when(c.time)}</span><div class="muted">${esc(c.file)}: kept ${esc(c.kept)}</div>${c.archived ? `<div class="mono faint ell" title="${esc(c.archived)}">Archived: ${esc(c.archived)}</div>` : ""}</div>
+  const all = S.conflicts || [], merges = all.filter(settingsMerge), cs = all.filter(c => !settingsMerge(c));
+  $("#btnClearConf").hidden = !all.length;
+  const mergeLine = merges.length ? `<div class="sugg"><span style="color:var(--ok)">${ICON.check}</span><div class="grow"><b>SaveFerry's shared settings</b> <span class="faint">· last ${ago(Math.max(...merges.map(c => c.time)))}</span><div class="muted">Merged automatically ${merges.length} time${merges.length > 1 ? "s" : ""} when two devices changed them at once. Nothing was lost.</div></div></div>` : "";
+  $("#conflictList").innerHTML = mergeLine + (cs.length ? cs.map(c => `<div class="sugg"><div class="grow"><b>${esc(c.name)}</b> <span class="faint">· ${when(c.time)}</span><div class="muted">${esc(c.file)}: kept ${esc(c.kept)}</div>${c.archived ? `<div class="mono faint ell" title="${esc(c.archived)}">Archived: ${esc(c.archived)}</div>` : ""}</div>
     ${c.archived ? `<button class="btn small" onclick="openPath('${esc(js(c.archived.replace(/[\\/][^\\/]+$/, "")))}')">${ICON.folder}Open</button><button class="btn small" onclick="restore(${c.index})">${c.restored ? "Restore again" : "Use this copy instead"}</button>` : ""}</div>`).join("")
-    : `<div class="faint">No conflicts so far.</div>`;
+    : merges.length ? "" : `<div class="faint">No conflicts so far.</div>`);
+}
+function settingsMerge(c) { return c.entry === "_catalog" && /merged/.test(c.kept || ""); }
+async function clearConflicts() {
+  if (!confirm("Clear the conflict list? Archived copies of merged settings are deleted (both copies were merged, so nothing is lost). Archived game saves stay in the conflict archive folder.")) return;
+  try { const r = await api("/api/conflicts/clear", {}); toast(`Cleared ${r.cleared} from the list`, "ok"); S = await api("/api/state"); renderActivity(); }
+  catch (e) { toast(e.message, "bad"); }
 }
 function fmtLine(l) { const e = esc(l); return /FAILED|Error|error/.test(l) ? `<span class="err">${e}</span>` : /Joined|Finished|done/.test(l) ? `<span class="ok">${e}</span>` : e; }
 async function loadLog() { const r = await api("/api/log"); const b = $("#logBox"); b.innerHTML = r.lines.length ? r.lines.map(fmtLine).join("\n") : "Nothing logged yet."; b.scrollTop = b.scrollHeight; }

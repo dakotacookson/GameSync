@@ -156,3 +156,38 @@ def restore(record_index):
     rec["restored"] = time.time()
     _save_history(h)
     return target
+
+
+def is_settings_merge(rec):
+    """SaveFerry's own shared settings, merged from both copies: nothing was lost."""
+    return rec.get("entry") == "_catalog" and rec.get("file") in MERGED_FILES and "merged" in (rec.get("kept") or "")
+
+
+def clear():
+    """Empty the conflict list. Archived copies of merged settings are deleted (both copies were
+    merged into the current file); archived copies of game saves stay in the archive folder, so
+    they can still be restored by hand. Returns (removed from the list, archived copies deleted)."""
+    h = load_history()
+    root = os.path.realpath(archive_root())
+    deleted = 0
+    for rec in h:
+        a = rec.get("archived")
+        if not (a and is_settings_merge(rec)):
+            continue
+        real = os.path.realpath(a)
+        if not real.startswith(root + os.sep) or not os.path.isfile(real):
+            continue
+        try:
+            os.remove(real)
+            deleted += 1
+        except OSError:
+            continue
+        d = os.path.dirname(real)                      # drop the emptied dated folders too
+        while d != root and d.startswith(root + os.sep):
+            try:
+                os.rmdir(d)
+            except OSError:
+                break
+            d = os.path.dirname(d)
+    _save_history([])
+    return len(h), deleted
