@@ -60,7 +60,7 @@ single save for both: the newest copy is copied to the others and the replaced c
 1. Download the latest build from [Releases](../../releases). One file per platform; Syncthing is inside it.
    - **Windows:** run `GameSync-<version>-windows.exe`. Windows SmartScreen may warn because the app is not
      code-signed yet: choose *More info → Run anyway*. Settings → *Start with Windows* keeps it running.
-   - **Linux:** unpack the `.tar.gz` and run `./gamesync run` (opens the app in your browser), or
+   - **Linux** (x86_64 or arm64; Ubuntu 20.04, Debian 11 or newer): unpack the `.tar.gz` and run `./gamesync run` (opens the app in your browser), or
      `./gamesync run --no-window` on a machine without a screen. `gamesync.service` in the archive starts it
      at boot with systemd (see the comments inside it).
    - **Android:** install the APK. Allow "manage all files" and "run in the background" when asked.
