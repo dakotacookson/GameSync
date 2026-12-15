@@ -77,3 +77,22 @@ class StuckJoin(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FixedSyncthing(unittest.TestCase):
+    def test_parallel_callers_all_get_the_fixed_copy(self):
+        import threading
+        from gamesync import bundled
+        tmp = tempfile.mkdtemp()
+        src = os.path.join(tmp, "mei", "syncthing.exe")
+        os.makedirs(os.path.dirname(src))
+        with open(src, "wb") as fh:
+            fh.write(os.urandom(3 << 20))
+        bundled._fixed.clear()
+        out = []
+        with mock.patch.object(bundled.paths, "data_dir", return_value=os.path.join(tmp, "data")):
+            ts = [threading.Thread(target=lambda: out.append(bundled._fixed_copy(src))) for _ in range(6)]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+        self.assertEqual(set(out), {os.path.join(tmp, "data", "bin", "syncthing.exe")})
+        bundled._fixed.clear()

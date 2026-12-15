@@ -52,9 +52,15 @@ def binary():
 
 
 _fixed = {}
+_fixed_lock = threading.Lock()
 
 
 def _fixed_copy(src):
+    with _fixed_lock:                    # two threads asking at start-up would copy over each other
+        return _fixed_copy_locked(src)
+
+
+def _fixed_copy_locked(src):
     """On Windows the bundled program is unpacked to a new temp folder on every start. Windows
     Security (Controlled folder access) and the firewall trust a program by its path, so it runs
     from one fixed copy instead: <data>/bin/syncthing.exe, replaced when the bundled one changes."""
@@ -71,7 +77,10 @@ def _fixed_copy(src):
         if _same_bytes(src, dst):
             out = dst
     except OSError:
-        pass
+        try:                                 # an older copy that is running may already match
+            out = dst if os.path.isfile(dst) and _same_bytes(src, dst) else src
+        except OSError:
+            out = src
     _fixed[src] = out
     return out
 
