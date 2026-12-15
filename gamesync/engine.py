@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import socket
+import sys
 import time
 import zipfile
 
@@ -397,6 +398,18 @@ def _plan_entry(ctx, e, det):
             notes.append("Not detected here, but a Syncthing folder for it exists; left alone.")
         return res
 
+    cloud = paths.cloud_folder(det.get("path"))
+    if cloud:
+        # Never synced from inside a cloud folder: the user moves the save location in the app.
+        notes.append(CLOUD_NOTE.format(cloud=cloud, path=det["path"]) + (" " + e["move_hint"] if e.get("move_hint") else ""))
+        res["status"] = "in a cloud folder"
+        if fid in ctx.local_folders:
+            actions.append({"kind": "local_remove_legacy", "legacy_id": fid,
+                            "text": f"Stop syncing this folder here while it is inside {cloud}; "
+                                    f"its files are not touched"})
+            res["status"] = "needs changes"
+        return res
+
     own = "gs-" + e["id"]
     if e.get("shared_via"):
         # Its saves reach the NAS through the main app's folder (shared game by game).
@@ -501,7 +514,26 @@ def _plan_entry(ctx, e, det):
     return res
 
 
+STUCK_S = 60                                   # a join stops when files keep failing this long
 TRANSIENT = "changed during hashing"
+CLOUD_NOTE = ("This save folder is inside {cloud} ({path}). SaveFerry does not sync saves in a cloud "
+              "folder: two sync tools on the same files fight, and the cloud app can block or replace "
+              "files. In the app's own settings, move its save (or content/data) folder somewhere outside "
+              "{cloud}, or stop {cloud} from backing up this folder, then scan again.")
+# Windows' Controlled folder access (ransomware protection) answers a blocked write with these.
+BLOCKED_WRITE = ("cannot find the file specified", "access is denied", "operation did not complete "
+                 "successfully because the file contains a virus")
+
+
+def write_block_hint(errors):
+    """A plain explanation when Windows blocked SaveFerry from writing into a protected folder."""
+    if os.name != "nt" or not any(b in (x or "").lower() for x in errors for b in BLOCKED_WRITE):
+        return ""
+    from . import bundled
+    apps = [sys.executable] + ([bundled.binary()] if bundled.binary() else [])
+    return (" Windows may be blocking SaveFerry from writing here: if Controlled folder access is on "
+            "(Windows Security > Virus & threat protection > Ransomware protection), choose 'Allow an app "
+            "through Controlled folder access' and add " + " and ".join(apps) + ".")
 
 
 def folder_health(st, fid):
@@ -516,6 +548,8 @@ def folder_health(st, fid):
     # (SaveFerry's catalog merge at start-up can do this): not a problem to show anyone.
     errs = [e for e in errs if TRANSIENT not in (e.get("error") or "")]
     problem = detail or (f"{len(errs)} file(s) could not be synced" if errs else "")
+    if problem:
+        problem += write_block_hint([detail] + [e.get("error") for e in errs])
     return {"state": ds.get("state"), "problem": problem or None, "need": ds.get("needTotalItems") or 0,
             "errors": [f"{e.get('path')}: {e.get('error')}" for e in errs[:5]], "detail": detail}
 
@@ -670,6 +704,7 @@ class Applier:
         ctx = self.ctx
         want = (ctx.server.db_status(fid) or {}).get("localFiles", 0)
         end = time.time() + timeout
+        stuck_since, last = None, None
         while time.time() < end:
             srv = ctx.server.db_status(fid) or {}
             if srv.get("state") == "error":
@@ -682,6 +717,23 @@ class Applier:
             if (s.get("state") == "idle" and s.get("globalFiles", 0) >= want
                     and s.get("needTotalItems", 0) <= changed):
                 return
+            # Files that keep failing (a protected or read-only folder) never arrive: stop after a
+            # minute without progress and say why, instead of waiting out the whole timeout.
+            now = (s.get("state"), s.get("needTotalItems"), s.get("pullErrors") or s.get("errors") or 0)
+            if now[0] == "idle" and now[2]:
+                if now != last:
+                    stuck_since, last = time.time(), now
+                elif time.time() - stuck_since >= STUCK_S:
+                    try:
+                        errs = ctx.local._req("GET", "/rest/folder/errors", params={"folder": fid}).get("errors") or []
+                    except SyncthingError:
+                        errs = []
+                    texts = [e.get("error") or "" for e in errs]
+                    first = f" ({errs[0].get('path')}: {texts[0]})" if errs else ""
+                    raise SyncthingError(f"{fid}: {now[2]} file(s) could not be written here{first}."
+                                         + write_block_hint(texts))
+            else:
+                stuck_since, last = None, None
             time.sleep(3)
         raise SyncthingError(f"{fid}: timed out waiting for the NAS copy")
 

@@ -161,6 +161,11 @@ is never linked with the N64 game.
 - Times are compared in UTC, so time zones never matter. A device with a wrong clock is detected and corrected
   for, files dated in the future never count as newest, and FAT/exFAT drives (which store local time) are
   flagged.
+- Save folders inside a cloud-sync folder (OneDrive, Dropbox, Google Drive, iCloud Drive, Nextcloud, pCloud, MEGA,
+  Box) are never synced: two sync tools on the same files fight. SaveFerry shows "In a cloud folder: move it"
+  and says how to move that app's saves out (Xenia: its portable mode).
+- If Windows' Controlled folder access blocks a write, the join stops within a minute and says which programs to
+  allow. On Windows the built-in Syncthing runs from one fixed path, so allowing it (and the firewall) sticks.
 - SaveFerry decides when anything moves. Save folders stay paused, and SaveFerry opens a short sync window once a
   save has finished changing (never mid-save), the moment another device's save reaches the hub, and every 15
   minutes as a safety check.

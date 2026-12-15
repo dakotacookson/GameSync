@@ -21,6 +21,7 @@ see resolve_mode(). The two never manage the same device.
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -45,8 +46,47 @@ def binary():
     cands.append(os.path.join(paths.data_dir(), "syncthing-bin", exe))  # a developer's copy
     for c in cands:
         if c and os.path.isfile(c):
-            return c
+            return _fixed_copy(c) if os.name == "nt" and getattr(sys, "_MEIPASS", None) and \
+                c.startswith(sys._MEIPASS) else c
     return None
+
+
+_fixed = {}
+
+
+def _fixed_copy(src):
+    """On Windows the bundled program is unpacked to a new temp folder on every start. Windows
+    Security (Controlled folder access) and the firewall trust a program by its path, so it runs
+    from one fixed copy instead: <data>/bin/syncthing.exe, replaced when the bundled one changes."""
+    if src in _fixed:
+        return _fixed[src]
+    dst = os.path.join(paths.data_dir(), "bin", os.path.basename(src))
+    out = src
+    try:
+        if not (os.path.isfile(dst) and _same_bytes(src, dst)):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            tmp = dst + ".new"
+            shutil.copy2(src, tmp)
+            os.replace(tmp, dst)             # fails while an older copy runs: the temp one is used
+        if _same_bytes(src, dst):
+            out = dst
+    except OSError:
+        pass
+    _fixed[src] = out
+    return out
+
+
+def _same_bytes(a, b):
+    if os.path.getsize(a) != os.path.getsize(b):
+        return False
+    import hashlib
+    def h(p):
+        d = hashlib.sha256()
+        with open(p, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                d.update(chunk)
+        return d.digest()
+    return h(a) == h(b)
 
 
 _claimed = set()                         # ports our own Syncthings use (even before they listen)

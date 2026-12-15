@@ -1010,7 +1010,8 @@
    "meta": {
     "reader": "xenia",
     "system": "xbox360"
-   }
+   },
+   "move_hint": "For Xenia: close it, put an empty file named portable.txt next to xenia.exe (or xenia_canary.exe), and move the contents of Documents\\Xenia\\content into a folder named content beside it. Xenia then keeps its saves there."
   },
   {
    "id": "n64-project64",

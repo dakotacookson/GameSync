@@ -284,3 +284,51 @@ def app_running(names):
     except (OSError, ValueError):
         return None
     return any(p.startswith(names) for p in procs)
+
+
+# Folders a cloud-sync app keeps in step with its own servers. A save folder inside one is never
+# synced by SaveFerry: two sync tools on the same files fight (placeholders, locks, conflict copies),
+# and the cloud app's protection can block writes. The user moves the app's save location instead.
+CLOUD_NAMES = {"onedrive": "OneDrive", "dropbox": "Dropbox", "google drive": "Google Drive",
+               "my drive": "Google Drive", "icloud drive": "iCloud Drive", "iclouddrive": "iCloud Drive",
+               "nextcloud": "Nextcloud", "pcloud drive": "pCloud", "pclouddrive": "pCloud"}
+HOME_ONLY = {"mega": "MEGA", "box": "Box", "box sync": "Box"}     # common words: only right under home
+
+
+def _cloud_roots():
+    """[(folder, service)] for cloud folders that can sit anywhere (OneDrive's and Dropbox's own
+    settings say where)."""
+    import json
+    roots = [(os.environ[v], "OneDrive") for v in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial")
+             if os.environ.get(v)]
+    infos = [os.path.join(os.environ.get(v) or "-", "Dropbox", "info.json") for v in ("APPDATA", "LOCALAPPDATA")]
+    for info in infos + [os.path.expanduser("~/.dropbox/info.json")]:
+        try:
+            with open(info, encoding="utf-8") as fh:
+                roots += [(v["path"], "Dropbox") for v in json.load(fh).values()
+                          if isinstance(v, dict) and v.get("path")]
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+    return roots
+
+
+def cloud_folder(path):
+    """The cloud-sync service whose folder holds `path` ("OneDrive", "Dropbox"...), or None."""
+    if not path or os_name() == "android":
+        return None
+    full = os.path.normcase(os.path.abspath(path))
+    for root, name in _cloud_roots():
+        r = os.path.normcase(os.path.abspath(root))
+        if full == r or full.startswith(r.rstrip("\\/") + os.sep):
+            return name
+    home = os.path.normcase(os.path.abspath(os.path.expanduser("~")))
+    parts = [x for x in re.split(r"[\\/]+", full) if x]
+    for i, part in enumerate(parts):
+        low = part.lower()
+        if low in CLOUD_NAMES:
+            return CLOUD_NAMES[low]
+        if low.startswith("onedrive - ") or low.startswith("dropbox ("):
+            return "OneDrive" if low.startswith("onedrive") else "Dropbox"
+        if low in HOME_ONLY and os.path.normcase(os.sep.join(parts[:i])).lstrip(os.sep) == home.lstrip(os.sep):
+            return HOME_ONLY[low]
+    return None
