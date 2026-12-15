@@ -128,3 +128,29 @@ def run(p, log):
         except SyncthingError as ex:
             log(f"[cleanup] Could not remove '{f.get('label') or f['id']}' from the server: {ex}")
     return removed
+
+
+def prune_devices(st, keep, log, folder_ids=None):
+    """Forget Syncthing devices that are no longer part of this setup (an old server, the old
+    Syncthing of a device that now uses GameSync's built-in one): they are taken off every folder
+    (or only `folder_ids`) and removed. `keep`: device IDs to keep (this device, its server, the
+    hub's members). Only files' sharing changes; no file is touched. Returns the names removed."""
+    keep = set(keep)
+    names = {d["deviceID"]: d.get("name") or d["deviceID"][:7] for d in st.devices()}
+    for f in st.folders():
+        if folder_ids is not None and f["id"] not in folder_ids:
+            continue
+        devs = [d for d in f.get("devices", []) if d["deviceID"] in keep]
+        if len(devs) != len(f.get("devices", [])):
+            f["devices"] = devs
+            st.put_folder(f)
+    still = {d["deviceID"] for f in st.folders() for d in f.get("devices", [])}
+    gone = []
+    for dev, name in names.items():
+        if dev not in keep and dev not in still:
+            st.delete_device(dev)
+            gone.append(name)
+    if gone:
+        log("Removed old devices from Syncthing: " + ", ".join(sorted(gone)))
+    return gone
+

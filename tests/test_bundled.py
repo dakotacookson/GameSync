@@ -40,7 +40,7 @@ class Bundled(unittest.TestCase):
         bundled.binary = lambda: self.fake
 
     def tearDown(self):
-        self.b.stop()                                        # (the stand-in has no shutdown API)
+        self.b.stop_all()                                    # (the stand-in has no shutdown API)
         self.b._command, self.b._generate, self.b.binary = self._cmd, self._gen, self._bin
         os.environ.pop("GAMESYNC_DATA", None)
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -101,6 +101,17 @@ class Bundled(unittest.TestCase):
         self.assertIn("--no-upgrade", cmd)
         self.assertEqual("--no-console" in cmd, os.name == "nt")   # Linux/Android reject it
 
+    def test_a_hub_that_plays_games_runs_two_separate_syncthings(self):
+        s = {"hub": {"enabled": True, "play_here": True}}
+        self.assertIs(self.b.instance_for_hub(s), self.b.HUB_WITH_GAMES)
+        self.assertIs(self.b.instance_for_hub({"hub": {"enabled": True}}), self.b.DEVICE)  # identity kept
+        u1, k1 = self.b.DEVICE.ensure_running(s)
+        u2, k2 = self.b.HUB_WITH_GAMES.ensure_running(s)
+        self.assertNotEqual(u1, u2)
+        self.assertNotEqual(k1, k2)
+        self.assertNotEqual(self.b.DEVICE.home(), self.b.HUB_WITH_GAMES.home())
+        self.assertEqual((self.wait_ping(u1, k1), self.wait_ping(u2, k2)), (200, 200))
+
     def test_a_busy_port_is_skipped(self):
         with socket.socket() as busy:
             busy.bind(("127.0.0.1", 0))
@@ -112,7 +123,7 @@ class Bundled(unittest.TestCase):
         s, saved = {}, []
         url, key = self.b.ensure_running(s)
         self.assertEqual(self.wait_ping(url, key), 200)
-        self.b._proc.kill()                                  # it crashes
+        self.b.DEVICE.proc.kill()                                  # it crashes
         time.sleep(4)                                        # the supervisor waits 2 s, then restarts
         self.assertEqual(self.wait_ping(url, key), 200)
         self.assertEqual(self.b.ensure_running(s), (url, key))   # still the same one
@@ -121,10 +132,10 @@ class Bundled(unittest.TestCase):
         s = {}
         url, key = self.b.ensure_running(s)
         self.wait_ping(url, key)
-        left = self.b._proc
-        self.b._proc = None                                  # GameSync restarted; Syncthing did not
+        left = self.b.DEVICE.proc
+        self.b.DEVICE.proc = None                            # GameSync restarted; Syncthing did not
         self.assertEqual(self.b.ensure_running(s), (url, key))
-        self.assertIsNone(self.b._proc)                      # no second copy started
+        self.assertIsNone(self.b.DEVICE.proc)                      # no second copy started
         left.kill()
 
 

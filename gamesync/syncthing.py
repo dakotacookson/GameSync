@@ -130,6 +130,9 @@ class Syncthing:
     def put_device(self, d):
         return self._req("PUT", f"/rest/config/devices/{d['deviceID']}", d)
 
+    def delete_device(self, device_id):
+        return self._req("DELETE", f"/rest/config/devices/{device_id}")
+
     # --- database ----------------------------------------------------------
     def pending_folders(self):
         """Folders other devices offer to this one: {folder id: {device id: {label, time}}}."""

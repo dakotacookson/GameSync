@@ -85,7 +85,8 @@ class Context:
                                                   if os.path.isdir(r)]
         self.exe_index = detect.ExeIndex(roots, wanted=detect.wanted_names(entries, families))
         self.storage_root = _storage_root(settings.get("server", {}).get("storage_root"),
-                                          self.server_folders, server)
+                                          self.server_folders, server,
+                                          from_hub=bool(settings.get("server", {}).get("hub")))
         self.skip = set(settings.get("skip", []))
         skew = server.clock_skew() if server else None
         # Small differences are normal; only correct for a clock that is clearly wrong.
@@ -117,10 +118,13 @@ def _server_addresses(ctx):
     return ["dynamic"]
 
 
-def _storage_root(configured, server_folders, server):
+def _storage_root(configured, server_folders, server, from_hub=False):
     """Where new NAS folders go. Uses the setting if it is a real server path, otherwise
-    the common parent of the server's existing folders, otherwise its default folder path."""
+    the common parent of the server's existing folders, otherwise its default folder path.
+    A GameSync hub states its own storage folder (from_hub): used as given, Windows paths too."""
     import posixpath
+    if from_hub and configured:
+        return configured.rstrip("/\\") or configured
     if configured and configured.startswith("/") and ":" not in configured:
         return configured.rstrip("/") or "/"
     ps = [f.get("path", "") for f in server_folders.values()
@@ -254,9 +258,21 @@ def _adopt(ctx, e, det, used):
             "why": f"matches the existing NAS folder '{best.get('label') or best['id']}'"}
 
 
+def _sep(root):
+    return "\\" if "\\" in root else "/"          # a Windows hub's storage folder uses backslashes
+
+
+def _server_path(ctx, server_dir):
+    sep = _sep(ctx.storage_root)
+    return ctx.storage_root.rstrip("/\\") + sep + server_dir.replace("/", sep)
+
+
 def _server_dir(ctx, server_path):
-    root = ctx.storage_root.rstrip("/") + "/"
-    return server_path[len(root):] if server_path.startswith(root) else server_path.rsplit("/", 1)[-1]
+    sep = _sep(ctx.storage_root)
+    root = ctx.storage_root.rstrip("/\\") + sep
+    if server_path.startswith(root):
+        return server_path[len(root):].replace(sep, "/")
+    return server_path.replace("\\", "/").rsplit("/", 1)[-1]
 
 
 def plan(ctx, entries, families=()):
@@ -384,7 +400,7 @@ def _plan_entry(ctx, e, det):
 
     srv = ctx.server_folders.get(fid)
     loc = ctx.local_folders.get(fid)
-    server_path = ctx.storage_root.rstrip("/") + "/" + e["server_dir"]
+    server_path = _server_path(ctx, e["server_dir"])
 
     if e.get("adopted_from"):
         actions.append({"kind": "adopt", "text": f"Use existing folder {fid}: {e['adopted_from']}"})

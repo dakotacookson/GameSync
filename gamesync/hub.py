@@ -121,6 +121,28 @@ def _approve(d, q, by):
                          "key": _hash(key), "joined": _now(), "approved_by": by, "ip": q["ip"]})
 
 
+def add_member(name, device_id, ip, by):
+    """Add a device without the queue (the hub's own computer). Returns its key."""
+    with _lock:
+        d = load()
+        q = {"id": secrets.token_hex(4), "name": str(name)[:60], "device_id": device_id, "ip": ip,
+             "time": _now(), "status": "pending", "secret": _hash(secrets.token_urlsafe(24))}
+        d["members"] = [m for m in d["members"] if m.get("device_id") != device_id]
+        _approve(d, q, by)
+        _save(d)
+        return q["key"]
+
+
+def prune(hst, log):
+    """Devices that are no longer members (removed, or never approved) lose the hub's folders
+    and are forgotten by its Syncthing. Skipped while a member's Syncthing ID is unknown."""
+    from . import cleanup
+    members = load()["members"]
+    if not members or any(not m.get("device_id") for m in members):
+        return []
+    return cleanup.prune_devices(hst, {hst.my_id()} | {m["device_id"] for m in members}, log)
+
+
 def approve(rid, by="the hub"):
     with _lock:
         d = load()
@@ -198,6 +220,86 @@ def public_state():
                         for m in d["members"]]}
 
 
+# --------------------------------------------------------------------------- the hub's web page
+# For a hub without a screen: https://<hub>:8766/ shows who asks to join, to approve them from any
+# browser at home. It needs the hub's web password (set with `gamesync hub password`); without one
+# the page only says how to set it.
+
+SESSION_S = 12 * 3600
+_sessions = {}                                         # token -> expiry
+_failures = {}                                         # ip -> [times of failed logins]
+
+
+def set_password(pw):
+    if len(pw or "") < 8:
+        raise ValueError("use at least 8 characters")
+    salt = secrets.token_hex(16)
+    with _lock:
+        d = load()
+        d["web_password"] = {"salt": salt, "hash": hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(),
+                                                                       200_000).hex()}
+        _save(d)
+    _sessions.clear()                                  # everyone logs in again
+
+
+def has_password():
+    return bool(load().get("web_password"))
+
+
+def check_password(pw, ip):
+    now = _now()
+    recent = [t for t in _failures.get(ip, []) if now - t < 600]
+    if len(recent) >= 10:
+        raise ValueError("too many wrong passwords; try again in 10 minutes")
+    wp = load().get("web_password")
+    ok = bool(wp) and secrets.compare_digest(
+        hashlib.pbkdf2_hmac("sha256", (pw or "").encode(), wp["salt"].encode(), 200_000).hex(), wp["hash"])
+    if not ok:
+        _failures[ip] = recent + [now]
+        time.sleep(1)
+        return None
+    _failures.pop(ip, None)
+    token = secrets.token_urlsafe(32)
+    _sessions[token] = now + SESSION_S
+    return token
+
+
+def _session_ok(cookie_header):
+    for part in (cookie_header or "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == "gshub" and _sessions.get(v, 0) > _now():
+            return True
+    return False
+
+
+WEB_PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GameSync hub</title><style>
+body{font:15px system-ui,sans-serif;background:#14151b;color:#e8e8ef;margin:0;padding:24px;max-width:760px}
+h1{font-size:22px;margin:0 0 4px}.sub{color:#9a9bb0;margin:0 0 20px}.card{background:#1e2029;border-radius:12px;padding:16px;margin:0 0 14px}
+.row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #2a2c38}.row:last-child{border:0}.grow{flex:1}
+.faint{color:#8a8ba0;font-size:13px}button{background:#2c2f3d;color:#e8e8ef;border:0;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+button.p{background:#7c6cff}input{background:#14151b;color:#e8e8ef;border:1px solid #3a3d4d;border-radius:8px;padding:9px;font:inherit}
+#err{color:#ff7a8a}</style></head><body>
+<h1>GameSync hub <span id="name" class="faint"></span></h1><p class="sub">Devices on your home network ask to join here. Approve the ones you know.</p>
+<div id="login" class="card" style="display:none"><p id="nopw" style="display:none">This hub has no web password yet. On the hub, run <code>gamesync hub password</code>.</p>
+<form id="lf"><input type="password" id="pw" placeholder="Hub password" autocomplete="current-password"> <button class="p">Log in</button></form><p id="err"></p></div>
+<div id="main" style="display:none"><div class="card"><h3 style="margin-top:0">Waiting to join</h3><div id="queue"></div><div id="open" style="margin-top:10px"></div></div>
+<div class="card"><h3 style="margin-top:0">Joined devices</h3><div id="members"></div></div><button onclick="act({action:'logout'})">Log out</button></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const t=ts=>new Date(ts*1000).toLocaleTimeString([],{timeStyle:"short"});
+async function call(path,body){const r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json","X-GameSync-Hub":"1"},body:JSON.stringify(body),credentials:"same-origin"}:{credentials:"same-origin"});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.statusText),{code:r.status,j});return j}
+async function load(){try{const s=await call("/hub/web/state");$("#login").style.display="none";$("#main").style.display="";$("#name").textContent=s.name;
+$("#queue").innerHTML=s.queue.length?s.queue.map(r=>`<div class="row"><div class="grow"><b>${esc(r.name)}</b><div class="faint">from ${esc(r.ip)} · asked ${t(r.time)}</div></div><button class="p" onclick="act({action:'approve',id:'${esc(r.id)}'})">Approve</button><button onclick="act({action:'deny',id:'${esc(r.id)}'})">Turn down</button></div>`).join(""):`<div class="faint">Nobody is waiting.</div>`;
+$("#open").innerHTML=s.open_until?`Open joining until ${t(s.open_until)} <button onclick="act({action:'open',minutes:0})">Close</button>`:`<button onclick="act({action:'open',minutes:10})">Let everyone join for 10 minutes</button>`;
+$("#members").innerHTML=s.members.length?s.members.map(r=>`<div class="row"><div class="grow">${esc(r.name)}<div class="faint">${esc(r.ip||"")} · approved by ${esc(r.approved_by||"")}</div></div><button onclick="if(confirm('Remove ${esc(r.name)}? It stops syncing through this hub.'))act({action:'remove',id:'${esc(r.id)}'})">Remove</button></div>`).join(""):`<div class="faint">None yet.</div>`;
+}catch(e){$("#main").style.display="none";$("#login").style.display="";$("#nopw").style.display=e.j&&e.j.no_password?"":"none";$("#lf").style.display=e.j&&e.j.no_password?"none":""}}
+async function act(b){try{await call("/hub/web/act",b)}catch(e){alert(e.message)}load()}
+$("#lf").onsubmit=async e=>{e.preventDefault();$("#err").textContent="";try{await call("/hub/web/login",{password:$("#pw").value});$("#pw").value="";load()}catch(x){$("#err").textContent=x.message}};
+load();setInterval(()=>{if($("#main").style.display==="")load()},10000);
+</script></body></html>"""
+
+
 # --------------------------------------------------------------------------- the hub's network side
 
 def info(s):
@@ -216,10 +318,12 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, code, body=b"", ctype="application/json"):
+    def _send(self, code, body=b"", ctype="application/json", headers=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body).encode()
         self.send_response(code)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -250,6 +354,8 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
         try:
             if u.path == "/hub/info":
                 return self._send(200, info(st.load()))
+            if u.path.startswith("/hub/web") or u.path in ("/", "/index.html"):
+                return self._web(method, u, st)
             if u.path == "/hub/join" and method == "POST":
                 b = json.loads(self._body() or b"{}")
                 q = request_join(b.get("name"), b.get("device_id"), b.get("secret"), self.client_address[0])
@@ -287,11 +393,56 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             return
 
+    def _web(self, method, u, st):
+        """The hub's web page and its calls (a browser session, never a device key)."""
+        sec = {"X-Frame-Options": "DENY", "Cache-Control": "no-store",
+               "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; "
+                                          "style-src 'unsafe-inline'; frame-ancestors 'none'"}
+        if u.path in ("/", "/index.html") and method == "GET":
+            return self._send(200, WEB_PAGE.encode(), "text/html; charset=utf-8", sec)
+        if method == "POST" and self.headers.get("X-GameSync-Hub") != "1":
+            return self._send(403, {"error": "forbidden"})          # only the page itself posts
+        if u.path == "/hub/web/login" and method == "POST":
+            if not has_password():
+                return self._send(403, {"error": "no web password set", "no_password": True})
+            token = check_password(json.loads(self._body() or b"{}").get("password"), self.client_address[0])
+            if not token:
+                return self._send(403, {"error": "wrong password"})
+            return self._send(200, {"ok": True}, headers=dict(sec, **{
+                "Set-Cookie": f"gshub={token}; Path=/; Max-Age={SESSION_S}; HttpOnly; Secure; SameSite=Strict"}))
+        if not has_password():
+            return self._send(401, {"error": "no web password set", "no_password": True})
+        if not _session_ok(self.headers.get("Cookie")):
+            return self._send(401, {"error": "log in first"})
+        if u.path == "/hub/web/state" and method == "GET":
+            return self._send(200, dict(public_state(), name=info(st.load())["name"]), headers=sec)
+        if u.path == "/hub/web/act" and method == "POST":
+            b = json.loads(self._body() or b"{}")
+            a = b.get("action")
+            if a == "approve":
+                self.server.log(f"[hub] Approved {approve(b.get('id'), by='the hub web page')} (web page)")
+            elif a == "deny":
+                self.server.log(f"[hub] Turned down {deny(b.get('id'), by='the hub web page')} (web page)")
+            elif a == "open":
+                open_for(b.get("minutes", 10))
+            elif a == "remove":
+                remove_member(b.get("id"))
+            elif a == "logout":
+                for part in (self.headers.get("Cookie") or "").split(";"):
+                    k, _, v = part.strip().partition("=")
+                    if k == "gshub":
+                        _sessions.pop(v, None)
+            else:
+                return self._send(400, {"error": "unknown action"})
+            return self._send(200, public_state(), headers=sec)
+        return self._send(404, {"error": "not found"})
+
     def _proxy(self, method, u):
+        from . import settings as st
         # Never: stopping the hub, or reading its whole config (which holds the real API key).
         if any(u.path.startswith(p) for p in BLOCKED) or u.path.rstrip("/") == "/rest/config":
             return self._send(403, {"error": "not allowed through the hub"})
-        b, _ = bundled.credentials()
+        b, _ = bundled.instance_for_hub(st.load()).credentials()
         url = f"http://127.0.0.1:{b['port']}{u.path}" + (f"?{u.query}" if u.query else "")
         body = self._body() if method in ("POST", "PUT", "PATCH") else None
         req = urllib.request.Request(url, data=body, method=method,
@@ -307,9 +458,10 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
 
 
 def _tls():
+    from . import settings as st
+    h = bundled.instance_for_hub(st.load()).home()
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.load_cert_chain(os.path.join(bundled.home(), "https-cert.pem"),
-                        os.path.join(bundled.home(), "https-key.pem"))
+    ctx.load_cert_chain(os.path.join(h, "https-cert.pem"), os.path.join(h, "https-key.pem"))
     return ctx
 
 
@@ -549,11 +701,19 @@ def cli(args):
         if not os.path.isdir(root):
             raise SystemExit(f"{root} is not a folder")
         s = st.load()
-        st.update(hub=dict(s.get("hub") or {}, enabled=True, storage_root=root, name=args.name or ""),
+        st.update(hub=dict(s.get("hub") or {}, enabled=True, storage_root=root, name=args.name or "",
+                           play_here=bool(args.play_here)),
                   syncthing_mode="builtin")
         print(f"This machine is now the GameSync hub; saves are kept in {root}.")
         print("Start (or restart) GameSync:  systemctl --user restart gamesync   (or: gamesync run --no-window)")
         print("Then devices on your home network find it by themselves; approve them with: gamesync hub")
+        return
+    if cmd == "password":
+        pw = args.arg or secrets.token_urlsafe(9)
+        set_password(pw)
+        print(f"The hub's web page password is now: {pw}" if not args.arg else "Password set.")
+        print(f"Open https://<this machine's address>:{JOIN_PORT}/ in a browser at home "
+              "(the browser warns about the certificate once: it is the hub's own).")
         return
     if cmd == "off":
         s = st.load()

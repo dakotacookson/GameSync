@@ -63,22 +63,36 @@ def connect(s=None):
         if local is None:
             raise existing_error or SyncthingError("No running Syncthing found on this device.")
     else:
-        url, key = bundled.ensure_running(s, log=log)
+        url, key = bundled.DEVICE.ensure_running(s, log=log)
         local = Syncthing(url, key, name="this device")
-        if not bundled.configured:
+        if not bundled.DEVICE.configured:
             _wait_ready(local)
-            bundled.first_start_settings(local)
-            bundled.configured = True
+            bundled.first_start_settings(local, device_on_hub=bundled.plays_here(s))
+            bundled.DEVICE.configured = True
     if not hub_mode and s.get("syncthing_resolved") != mode and s.get("syncthing_mode", "auto") == "auto":
         s["syncthing_resolved"] = mode
         settings_mod.update(syncthing_resolved=mode)
     server = None
     srv = s.get("server", {})
-    if hub_mode:
+    if hub_mode and not bundled.plays_here(s):
         return local, None, s                         # the hub is everyone's server, not a device
     if srv.get("url") and srv.get("api_key"):
         server = Syncthing(srv["url"], srv["api_key"], name="server")
     return local, server, s
+
+
+def connect_hub(s=None):
+    """The hub's own Syncthing (on a hub). On a hub that only keeps saves this is the same one
+    connect() returns; on a hub that also plays games it is a second, separate one."""
+    s = s or settings_mod.load()
+    inst = bundled.instance_for_hub(s)
+    url, key = inst.ensure_running(s, log=log)
+    st = Syncthing(url, key, name="the hub")
+    if not inst.configured:
+        _wait_ready(st)
+        bundled.first_start_settings(st)
+        inst.configured = True
+    return st
 
 
 def _wait_ready(st, timeout=60):

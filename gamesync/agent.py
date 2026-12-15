@@ -186,6 +186,12 @@ def _scan(auto_apply=False):
             if cleanup.run(p, core.log):
                 p = core.build_plan(s)
                 STATE.summary = _summarize(p)
+            # On GameSync's own Syncthing every folder is shared with the server only: anything
+            # else is left over from before (an old server, a device's old Syncthing).
+            ctx = p["ctx"]
+            if (ctx.server_id and STATE.summary.get("connected")
+                    and s.get("syncthing_resolved", s.get("syncthing_mode")) == "builtin"):
+                cleanup.prune_devices(ctx.local, {ctx.local_id, ctx.server_id}, core.log)
     except (SyncthingError, OSError) as ex:
         core.log(f"Could not tidy Syncthing folders: {ex}")
     # Apps that are installed but have not saved yet are included: they get the user's saves
@@ -393,18 +399,41 @@ def _drive():
 def _hub_loop():
     """This machine is the hub: keep its Syncthing running with safe settings for every save
     folder, and answer devices on the home network (hub.py). It has no games of its own."""
+    plays = bundled.plays_here(st.load())
     while True:
         try:
-            local = core.connect()[0]
+            s = st.load()
+            hst = core.connect_hub(s)
             hub.serve(core.log)
-            STATE.error = None
-            drive.make_safe(local, {f["id"] for f in local.folders()})
-            STATE.summary = {"connected": True, "entries": [], "global": [], "hub": True,
-                             "local_url": local.url, "storage_root": st.load()["hub"].get("storage_root")}
+            drive.make_safe(hst, {f["id"] for f in hst.folders()})
+            hub.prune(hst, core.log)
+            if plays:
+                _join_own_hub(s)              # this computer's games: a device of its own hub
+            else:
+                STATE.error = None
+                STATE.summary = {"connected": True, "entries": [], "global": [], "hub": True,
+                                 "local_url": hst.url, "storage_root": s["hub"].get("storage_root")}
         except Exception as ex:
-            STATE.error = str(ex)
+            if not plays:
+                STATE.error = str(ex)
             traceback.print_exc()
         time.sleep(30)
+
+
+def _join_own_hub(s):
+    """On a hub that also plays games: this computer's own Syncthing joins its hub as an
+    approved device straight away (no queue: it is the same computer)."""
+    srv = s.get("server") or {}
+    hid = hub.load()["hub_id"]
+    if srv.get("hub") == hid and srv.get("url", "").startswith("https://127.0.0.1:"):
+        return
+    my_id = core.connect(s)[0].my_id()
+    key = hub.add_member(s.get("device_name") or "this computer", my_id, "127.0.0.1", by="the hub itself")
+    srv.update(url=f"https://127.0.0.1:{hub.JOIN_PORT}", api_key=key, hub=hid,
+               hub_name=hub.info(s)["name"], storage_root=s["hub"].get("storage_root", ""))
+    st.update(server=srv)
+    STATE.next_scan = 0
+    core.log("[hub] This computer's games now sync through its own hub")
 
 
 def _find_hub():
@@ -443,8 +472,11 @@ def _find_hub():
 
 
 def _loop():
-    if st.load().get("hub", {}).get("enabled"):
-        return _hub_loop()
+    s = st.load()
+    if s.get("hub", {}).get("enabled"):
+        if not bundled.plays_here(s):
+            return _hub_loop()
+        threading.Thread(target=_hub_loop, daemon=True).start()   # and this computer's games below
     threading.Thread(target=_find_hub, daemon=True).start()
     threading.Thread(target=_drive, daemon=True).start()
     threading.Thread(target=_listen_server, daemon=True).start()
@@ -690,7 +722,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             root = (b.get("storage_root") or "").strip()
             if b.get("enabled", True) and not (root and os.path.isdir(root)):
                 raise ValueError("choose an existing folder for the hub to keep saves in")
-            st.update(hub=dict(s.get("hub") or {}, enabled=bool(b.get("enabled", True)), storage_root=root),
+            st.update(hub=dict(s.get("hub") or {}, enabled=bool(b.get("enabled", True)), storage_root=root,
+                               play_here=bool(b.get("play_here", True))),
                       syncthing_mode="builtin")
             return {"ok": True, "restart": True}
         names = {"approve": "/hub/approve", "deny": "/hub/deny", "open": "/hub/open",
@@ -943,7 +976,7 @@ def main(open_window_now=True):
             open_window(port)
         return
     import atexit
-    atexit.register(bundled.stop)                    # the built-in Syncthing ends with us
+    atexit.register(bundled.stop_all)                # the built-in Syncthing(s) end with us
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
     threading.Thread(target=_loop, daemon=True).start()

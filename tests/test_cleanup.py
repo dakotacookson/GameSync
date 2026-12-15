@@ -96,5 +96,54 @@ class Cleanup(unittest.TestCase):
         self.assertEqual(local.deleted, [])
 
 
+class StorageRoot(unittest.TestCase):
+    def test_a_hub_states_its_own_storage_even_on_windows(self):
+        from gamesync.engine import _storage_root
+        self.assertEqual(_storage_root("D:\HubSaves", {}, None, from_hub=True), "D:\HubSaves")
+        self.assertEqual(_storage_root("D:\HubSaves", {}, None), "/storage")   # a NAS server: not a server path
+        self.assertEqual(_storage_root("/srv/saves/", {}, None, from_hub=True), "/srv/saves")
+
+    def test_server_paths_use_the_storage_folders_own_separator(self):
+        from gamesync.engine import _server_path, _server_dir
+
+        class C:
+            storage_root = "D:\HubSaves"
+        self.assertEqual(_server_path(C, "ds saves"), "D:\HubSaves\ds saves")
+        self.assertEqual(_server_dir(C, "D:\HubSaves\ds saves"), "ds saves")
+        C.storage_root = "/home/x/storage"
+        self.assertEqual(_server_path(C, "Retroarch"), "/home/x/storage/Retroarch")
+        self.assertEqual(_server_dir(C, "/home/x/storage/Retroarch"), "Retroarch")
+
+
+class PruneDevices(unittest.TestCase):
+    def test_old_devices_lose_folders_and_are_forgotten(self):
+        from gamesync import cleanup
+
+        class St:
+            def __init__(self):
+                self.devs = {"ME": "me", "HUB": "hub", "OLDSRV": "GameSyncServer", "OLDME": "old me"}
+                self.f = {"gs-a": {"id": "gs-a", "devices": [{"deviceID": x} for x in ("ME", "HUB", "OLDSRV")]}}
+                self.deleted = []
+
+            def devices(self):
+                return [{"deviceID": k, "name": v} for k, v in self.devs.items()]
+
+            def folders(self):
+                return [dict(f, devices=list(f["devices"])) for f in self.f.values()]
+
+            def put_folder(self, f):
+                self.f[f["id"]] = f
+
+            def delete_device(self, d):
+                self.deleted.append(d)
+                self.devs.pop(d)
+
+        st = St()
+        gone = cleanup.prune_devices(st, {"ME", "HUB"}, lambda m: None)
+        self.assertEqual(sorted(gone), ["GameSyncServer", "old me"])
+        self.assertEqual([d["deviceID"] for d in st.f["gs-a"]["devices"]], ["ME", "HUB"])
+        self.assertEqual(cleanup.prune_devices(st, {"ME", "HUB"}, lambda m: None), [])
+
+
 if __name__ == "__main__":
     unittest.main()

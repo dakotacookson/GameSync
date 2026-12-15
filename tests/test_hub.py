@@ -145,6 +145,26 @@ class Hub(unittest.TestCase):
                                        headers={"X-API-Key": key}, method=method)[0], 403, path)
         self.assertEqual(FakeSyncthing.seen, [])
 
+    def test_web_page_needs_the_password_and_a_session(self):
+        H = {"X-GameSync-Hub": "1"}
+        self.assertEqual(self.call("/hub/web/state")[1].get("no_password"), True)
+        self.hub.set_password("correct horse")
+        self.assertEqual(self.call("/hub/web/state")[0], 401)
+        self.assertEqual(self.call("/hub/web/login", {"password": "wrong"}, headers=H)[0], 403)
+        self.assertEqual(self.call("/hub/web/login", {"password": "correct horse"})[0], 403)  # no header
+        req = urllib.request.Request(self.base + "/hub/web/login", data=json.dumps({"password": "correct horse"}).encode(),
+                                     headers=dict(H, **{"Content-Type": "application/json"}), method="POST")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            cookie = r.headers["Set-Cookie"].split(";")[0]
+            self.assertIn("HttpOnly", r.headers["Set-Cookie"])
+        rid = self.ask()
+        code, st = self.call("/hub/web/state", headers={"Cookie": cookie})
+        self.assertEqual((code, st["queue"][0]["name"]), (200, "Handheld"))
+        self.assertEqual(self.call("/hub/web/act", {"action": "approve", "id": rid},
+                                   headers=dict(H, Cookie=cookie))[0], 200)
+        self.assertEqual(self.hub.load()["members"][0]["approved_by"], "the hub web page")
+        self.assertNotIn("web_password", json.dumps(st))
+
     def test_device_side_join_saves_the_hub_as_its_server(self):
         from gamesync import settings
         hub = self.hub

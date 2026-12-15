@@ -81,15 +81,22 @@ loginctl enable-linger "$USER"                 # keep it running when you are lo
 gamesync hub                                   # see who asks to join; approve or turn them down
 ```
 
-On Windows: Settings → *Hub* → *Make this computer the hub*.
+On Windows: Settings → *Hub* → *Make this computer the hub*. Tick *This computer also plays games* if it
+does: its own saves then keep syncing, through the hub (`gamesync hub setup --play-here` on Linux). Such a hub
+runs two built-in Syncthings, the hub's and the computer's own, which talk to each other over 127.0.0.1.
 
 - Devices on the home network find the hub by a broadcast (UDP 21089) and ask to join (TCP 8766, HTTPS).
   Syncthing itself syncs on TCP/UDP 22000. Open these three in the hub's firewall.
-- Approve a device in `gamesync hub` on the hub, or in GameSync on any device that already joined
-  (Settings → *Hub*). `gamesync hub open 10` approves everyone who asks in the next 10 minutes.
+- Approve a device in `gamesync hub` on the hub, in GameSync on any device that already joined
+  (Settings → *Hub*), or on the hub's web page: run `gamesync hub password` once, then open
+  `https://<hub address>:8766/` in a browser at home (it warns once about the hub's own certificate).
+  `gamesync hub open 10` approves everyone who asks in the next 10 minutes.
+- Devices that are removed, and old Syncthing identities left over from before (an old server, a
+  device's previous Syncthing), are forgotten automatically. No file is touched.
 - Each approved device gets its own key. The hub's Syncthing never listens on the network, and its own
   API key never leaves the hub; `gamesync hub remove ID` shuts one device out without touching the others.
-- `gamesync hub list | approve ID | deny ID | open MIN | remove ID | off` do the same without the screen.
+- `gamesync hub list | approve ID | deny ID | open MIN | remove ID | password [NEW] | off` do the same
+  without the screen.
 
 **Already using Syncthing?** Keep it. With *Settings → Syncthing → Automatic* (the default) GameSync uses the
 Syncthing a device already has and starts its built-in one only where there is none. You can force either
