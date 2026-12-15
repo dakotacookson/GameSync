@@ -1135,6 +1135,14 @@ function renderHubStats(h) {
     : `<div class="faint">No folders yet.</div>`;
 }
 
+/* Android's Back button: close a dialog, then return to the overview; false lets the app go to
+   the background. */
+window.saveferryBack = () => {
+  if ($("#scrim").classList.contains("on")) { closeModal(); return true; }
+  if (view !== "overview") { go("overview"); return true; }
+  return false;
+};
+
 /* ---------------- start ---------------- */
 go((location.hash || "#overview").slice(1));
 (async function poll() {

@@ -32,8 +32,14 @@ public class MainActivity extends Activity {
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
-        web.setWebViewClient(new WebViewClient());
-        web.setBackgroundColor(0xFF0F1016);
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                // The "Starting" page must never be somewhere Back can return to.
+                if (url != null && url.startsWith(UI)) view.clearHistory();
+            }
+        });
+        web.setBackgroundColor(0xFF0A131C);
         web.loadData("<body style='background:#0a131c;color:#aab;font-family:sans-serif;"
                 + "display:flex;align-items:center;justify-content:center;height:90vh'>Starting SaveFerry…</body>",
                 "text/html", "utf-8");
@@ -48,6 +54,10 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         askBattery();
+        // Back on screen but not showing the interface (an earlier bug, or the engine restarting):
+        // load it again instead of leaving a blank page.
+        String url = web.getUrl();
+        if (url == null || !url.startsWith(UI)) waitForEngine(0);
     }
 
     /** SaveFerry decides when saves move, so Android's battery saver must not hold it back while
@@ -126,9 +136,16 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** Back: the interface closes an open dialog or returns to the overview first; on the overview
+     *  the app goes to the background like Home (it keeps syncing), never to a blank page. */
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        String url = web.getUrl();
+        if (url == null || !url.startsWith(UI)) {
+            moveTaskToBack(true);
+            return;
+        }
+        web.evaluateJavascript("(window.saveferryBack && window.saveferryBack()) ? 'handled' : ''",
+                result -> { if (result == null || !result.contains("handled")) moveTaskToBack(true); });
     }
 }

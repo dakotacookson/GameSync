@@ -501,6 +501,9 @@ def _plan_entry(ctx, e, det):
     return res
 
 
+TRANSIENT = "changed during hashing"
+
+
 def folder_health(st, fid):
     """What this Syncthing says about one folder: state, error text, items still to sync."""
     try:
@@ -509,6 +512,9 @@ def folder_health(st, fid):
     except SyncthingError as ex:
         return {"state": "unknown", "problem": None, "need": 0, "errors": [], "detail": str(ex)}
     detail = ds.get("error") or ds.get("invalid") or ""
+    # A file written while Syncthing was reading it is read again on the next pass by itself
+    # (SaveFerry's catalog merge at start-up can do this): not a problem to show anyone.
+    errs = [e for e in errs if TRANSIENT not in (e.get("error") or "")]
     problem = detail or (f"{len(errs)} file(s) could not be synced" if errs else "")
     return {"state": ds.get("state"), "problem": problem or None, "need": ds.get("needTotalItems") or 0,
             "errors": [f"{e.get('path')}: {e.get('error')}" for e in errs[:5]], "detail": detail}

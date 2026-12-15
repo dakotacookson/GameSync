@@ -124,3 +124,20 @@ class SharedFolderMove(unittest.TestCase):
         self.assertTrue(os.path.isdir(os.path.join(sd, "SaveFerry", "catalog")))
         with open(cfg, encoding="utf-8") as f:
             self.assertEqual(f.read(), '<folder path="/storage/emulated/0/SaveFerry/catalog"></folder><folder path="/x/GameSyncX"></folder>')
+
+
+class FolderHealth(unittest.TestCase):
+    def test_a_file_changed_while_read_is_not_a_problem(self):
+        class ST:
+            def __init__(self, errs):
+                self.errs = errs
+
+            def db_status(self, fid):
+                return {"state": "idle"}
+
+            def _req(self, method, path, params=None):
+                return {"errors": self.errs}
+        quiet = engine.folder_health(ST([{"path": "site.json", "error": "hashing: file changed during hashing"}]), "f")
+        self.assertIsNone(quiet["problem"])
+        real = engine.folder_health(ST([{"path": "a.sav", "error": "permission denied"}]), "f")
+        self.assertEqual(real["problem"], "1 file(s) could not be synced")
