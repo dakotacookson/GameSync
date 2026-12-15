@@ -96,3 +96,25 @@ class FixedSyncthing(unittest.TestCase):
             [t.join() for t in ts]
         self.assertEqual(set(out), {os.path.join(tmp, "data", "bin", "syncthing.exe")})
         bundled._fixed.clear()
+
+
+class Junk(unittest.TestCase):
+    def test_junk_rules_are_added_in_front_once(self):
+        self.assertEqual(engine.with_junk(["!/default.sav", "*"])[-2:], ["!/default.sav", "*"])
+        self.assertIsNone(engine.with_junk(engine.JUNK + ["*"]))
+
+    def test_matcher_ignores_junk_any_case(self):
+        m = engine.ignore_matcher(engine.JUNK)
+        for rel in ("Desktop.ini", "PSP/SAVEDATA/X/Thumbs.db", ".sync_391a9b7d0c90.db", ".nextcloudsync.log"):
+            self.assertTrue(m(rel), rel)
+        self.assertFalse(m("PSP/SAVEDATA/X/DATA.BIN"))
+
+    def test_upkeep_adds_rules_here_and_on_the_hub(self):
+        local, server = mock.Mock(), mock.Mock()
+        local.get_ignores.return_value, server.get_ignores.return_value = [], list(engine.JUNK)
+        ctx = mock.Mock(local=local, server=server)
+        n = engine.ensure_junk_ignores(ctx, [{"folder_id": "f1", "status": "ready"},
+                                             {"folder_id": "f2", "status": "needs changes"}], lambda m: None)
+        self.assertEqual(n, 1)
+        local.set_ignores.assert_called_once_with("f1", engine.JUNK)
+        server.set_ignores.assert_not_called()

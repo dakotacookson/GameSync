@@ -33,8 +33,47 @@ def _versioning(days=VERSIONING_DAYS):
             "cleanupIntervalS": 3600, "fsPath": "", "fsType": "basic"}
 
 
+# Files no save folder needs: folder clutter from Windows and macOS, and what other sync tools
+# (Nextcloud/ownCloud, Dropbox) left behind. Every synced folder ignores them; (?d) lets Syncthing
+# delete them when they are all that keeps a folder from being removed.
+JUNK = ["(?d)(?i)desktop.ini", "(?d)(?i)thumbs.db", "(?d).DS_Store", "(?d)._*", "(?d).sync_*.db*",
+        "(?d).nextcloudsync.log", "(?d).owncloudsync.log", "(?d).dropbox", "(?d).dropbox.attr"]
+
+
 def _ignore_lines(entry):
     return list(entry.get("ignore") or [])
+
+
+def _without_junk(lines):
+    return [ln for ln in (lines or []) if ln not in JUNK]
+
+
+def with_junk(lines):
+    """`lines` with the junk rules in front (kept ahead of a catch-all '*'); None if all there."""
+    lines = list(lines or [])
+    missing = [ln for ln in JUNK if ln not in lines]
+    return (missing + lines) if missing else None
+
+
+def ensure_junk_ignores(ctx, results, log):
+    """Upkeep after a scan: every synced folder, here and on the hub, ignores JUNK. Rules are
+    only added, never removed."""
+    done = 0
+    for r in results:
+        fid = r.get("folder_id")
+        if not fid or r.get("status") != "ready":
+            continue
+        for st, who in ((ctx.local, "here"), (ctx.server, "hub")):
+            try:
+                lines = with_junk(st.get_ignores(fid))
+                if lines:
+                    st.set_ignores(fid, lines)
+                    done += 1
+            except (SyncthingError, OSError):
+                pass
+    if done:
+        log(f"Ignoring folder clutter (desktop.ini, Thumbs.db, other sync tools' files) in {done} folder(s)")
+    return done
 
 
 def server_ignores(have, want):
@@ -507,7 +546,7 @@ def _plan_entry(ctx, e, det):
                 have = ctx.local.get_ignores(fid)
             except SyncthingError:
                 have = want
-            if want and have != want:
+            if want and _without_junk(have) != want:
                 actions.append({"kind": "local_ignores", "text": "Set ignore rules: " + ", ".join(want)})
 
     real = [a for a in actions if a["kind"] != "adopt"]
@@ -653,7 +692,8 @@ class Applier:
         self.ctx.local.put_folder(f)
 
     def _local_ignores(self, e, res, a):
-        self.ctx.local.set_ignores(e["folder_id"], _ignore_lines(e))
+        lines = _ignore_lines(e)
+        self.ctx.local.set_ignores(e["folder_id"], with_junk(lines) or lines)
 
     def _local_repoint(self, e, res, a):
         self.ctx.local.delete_folder(e["folder_id"])
@@ -681,8 +721,7 @@ class Applier:
                   "ignorePerms": True, "modTimeWindowS": 2,
                   "devices": [{"deviceID": ctx.local_id}, {"deviceID": ctx.server_id}]})
         ctx.local.put_folder(f)
-        if _ignore_lines(e):
-            ctx.local.set_ignores(fid, _ignore_lines(e))
+        ctx.local.set_ignores(fid, with_junk(_ignore_lines(e)) or _ignore_lines(e))
         f["paused"] = False
         ctx.local.put_folder(f)
         if not server_has_data:
@@ -744,7 +783,7 @@ class Applier:
     def _snapshot(self, e, path):
         """Copy every syncable local file aside with its timestamp: {rel: (mtime, staged)}."""
         stage = os.path.join(self.stage_root, e["id"], _ts())
-        match = ignore_matcher(_ignore_lines(e))
+        match = ignore_matcher(JUNK + _ignore_lines(e))
         snap = {}
         for root, dirs, files in os.walk(path):
             dirs[:] = [d for d in dirs if not d.startswith(".st")]
@@ -820,11 +859,12 @@ def ignore_matcher(lines):
             continue
         neg = ln.startswith("!")
         pat = ln[1:] if neg else ln
-        if pat.startswith("(?d)"):
+        while pat[:4] in ("(?d)", "(?i)"):
             pat = pat[4:]
-        rules.append((neg, pat))
+        rules.append((neg, pat.lower()))
 
     def ignored(rel):
+        rel = rel.lower()
         parts = rel.split("/")
         for neg, pat in rules:
             if pat.startswith("/"):

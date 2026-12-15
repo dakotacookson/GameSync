@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 import webbrowser
 
-from . import bundled, catalog, cleanup, conflicts, core, detect, drive, hub, links, meta, paths, settings as st, suggest
+from . import bundled, catalog, cleanup, conflicts, core, detect, drive, engine, hub, links, meta, paths, settings as st, suggest
 from .syncthing import Syncthing, SyncthingError, Unreachable
 
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
@@ -195,6 +195,8 @@ def _scan(auto_apply=False):
             if (ctx.server_id and STATE.summary.get("connected")
                     and s.get("syncthing_resolved", s.get("syncthing_mode")) == "builtin"):
                 cleanup.prune_devices(ctx.local, {ctx.local_id, ctx.server_id}, core.log)
+            if ctx.server_id and STATE.summary.get("connected"):
+                engine.ensure_junk_ignores(ctx, p["results"], core.log)
     except (SyncthingError, OSError) as ex:
         core.log(f"Could not tidy Syncthing folders: {ex}")
     # Apps that are installed but have not saved yet are included: they get the user's saves
