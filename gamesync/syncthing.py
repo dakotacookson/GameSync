@@ -25,7 +25,7 @@ class Unreachable(SyncthingError):
 
 
 def normalise_url(url):
-    """'127.0.0.1' or '10.0.0.5:8384' -> 'https://...:8384' (Syncthing's default port and scheme)."""
+    """'127.0.0.1' or '192.168.1.20:8384' -> 'https://...:8384' (Syncthing's default port and scheme)."""
     url = (url or "").strip().rstrip("/")
     if url and "://" not in url:
         url = "https://" + url

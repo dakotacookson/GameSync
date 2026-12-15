@@ -15,7 +15,7 @@ TREE = {
     "Android/data/com.retroarch.aarch64/files/retroarch.cfg":
         'savefile_directory = "{S}/RetroArch/saves"\n',
     "Android/data/org.citron.citron_emu/files/nand/user/save/0000000000000000/"
-    "C21179E35DF3D05E3E5F4B4858CD8DF6/0100F2C0115B6000/save.bin": "",
+    "0A1B2C3D4E5F60718293A4B5C6D7E8F9/0100F2C0115B6000/save.bin": "",
     "Azahar/config/config.ini": "",
     "Azahar/sdmc/Nintendo 3DS/00000000000000000000000000000000/x/title/00040000/0011C400/data/s": "",
     "Azahar/nand/data/x": "",
@@ -33,7 +33,7 @@ TREE = {
 EXPECT = {
     "retroarch": "RetroArch/saves",
     "switch": "Android/data/org.citron.citron_emu/files/nand/user/save/0000000000000000/"
-              "C21179E35DF3D05E3E5F4B4858CD8DF6",
+              "0A1B2C3D4E5F60718293A4B5C6D7E8F9",
     "3ds": "Azahar/sdmc/Nintendo 3DS",
     "ds-melonds": "Drastic/backup",
     "gamecube": "dolphin-mmj/GC/USA",
@@ -139,7 +139,7 @@ class SamePlace(unittest.TestCase):
 class Urls(unittest.TestCase):
     def test_missing_scheme_and_port(self):
         self.assertEqual(normalise_url("127.0.0.1"), "https://127.0.0.1:8384")
-        self.assertEqual(normalise_url("http://10.0.0.5:8384/"), "http://10.0.0.5:8384")
+        self.assertEqual(normalise_url("http://192.168.1.20:8384/"), "http://192.168.1.20:8384")
         self.assertEqual(normalise_url("nas.local"), "https://nas.local:8384")
 
 

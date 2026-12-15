@@ -26,7 +26,7 @@ save file name, SonicNextSaveData.bin, so no title ID is needed).
 | xemu (original Xbox) | Its saves live inside one multi-gigabyte disk image (`xbox_hdd.qcow2`) that xemu keeps open while running. Syncing it whole is slow and risks a half-written image; syncing per game needs a reader for the Xbox file system inside the image. |
 | Confirming paths marked unverified | Needs real installs; they only match folders that already exist until then. |
 
-Out of scope for now (by decision): PC game saves (the Ludusavi manifest) and the Legion Go.
+Out of scope for now (by decision): PC game saves (the Ludusavi manifest) and Windows handheld PCs (tested later on real installs).
 
 ---
 
