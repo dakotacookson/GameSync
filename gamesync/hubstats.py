@@ -64,7 +64,10 @@ def _names(c):
     for m in hub.load()["members"]:
         if m.get("device_id"):
             dev[m["device_id"]] = m["name"]
+    from .catalog import CATALOG_FOLDER_ID
     fol = {f["id"]: f.get("label") or f["id"] for f in c._req("GET", "/rest/config/folders") or []}
+    if CATALOG_FOLDER_ID in fol:                       # labelled when it was made, maybe under the old name
+        fol[CATALOG_FOLDER_ID] = "SaveFerry catalog (shared settings)"
     return dev, fol
 
 
