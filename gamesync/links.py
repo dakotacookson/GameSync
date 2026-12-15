@@ -834,6 +834,7 @@ def alternate_paths(results):
         if not main or not e.get("alt_units"):
             continue
         mn = os.path.normcase(os.path.abspath(main))
+        installs = {}
         for a in det.get("alternates") or []:
             ap = a.get("path")
             if not (ap and a.get("exists") and a.get("newest") and os.path.isdir(ap)) or paths.cloud_folder(ap):
@@ -841,7 +842,16 @@ def alternate_paths(results):
             an = os.path.normcase(os.path.abspath(ap))
             if an == mn or an.startswith(mn + os.sep) or mn.startswith(an + os.sep):
                 continue
-            out[f"{r['id']}~{hashlib.sha1(an.encode()).hexdigest()[:8]}"] = ap
+            # Folders side by side with the synced one are other user profiles of the same install
+            # (a Switch emulator's profile folders), not another emulator: never merged.
+            if e.get("alt_units") == "children" and os.path.dirname(an) == os.path.dirname(mn):
+                continue
+            installs.setdefault(os.path.dirname(an) if e.get("alt_units") == "children" else an, []).append((an, a))
+        for group in installs.values():
+            # One profile per other install: the one with this device's profile name, else its newest.
+            same = [g for g in group if os.path.basename(g[0]) == os.path.basename(mn)]
+            an, a = (same or sorted(group, key=lambda g: g[1].get("newest") or 0))[-1]
+            out[f"{r['id']}~{hashlib.sha1(an.encode()).hexdigest()[:8]}"] = a["path"]
     return out
 
 
@@ -883,9 +893,18 @@ def ensure_alternates(entries, entry_paths, alt_paths, log):
     by_entry = {}
     for aid, ap in alt_paths.items():
         by_entry.setdefault(aid.split("~")[0], []).append((aid, ap))
+    links = load()
+    # Merge links for an install that is no longer part of a pool (removed, or not an emulator
+    # install after all) are dropped; their files are not touched.
+    kept = [lk for lk in links if not (lk["id"].startswith("alt-") and any(
+        "~" in m["entry"] and m["entry"] not in alt_paths for m in lk["members"]))]
+    dropped = len(links) - len(kept)
+    if dropped:
+        links = kept
+        _save(links)
+        log(f"[link] Stopped merging {dropped} game save(s) with folders that are not another emulator install")
     if not by_entry:
         return []
-    links = load()
     by_id = {lk["id"]: lk for lk in links}
     changed = []
     for eid, alts in sorted(by_entry.items()):

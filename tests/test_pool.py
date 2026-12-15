@@ -91,7 +91,8 @@ class Alternates(unittest.TestCase):
     def test_only_other_installs_with_saves_outside_cloud_folders(self):
         from gamesync import links, paths
         tmp = tempfile.mkdtemp()
-        main, alt, empty, inside = (os.path.join(tmp, n) for n in ("main", "alt", "empty", os.path.join("main", "x")))
+        main, alt, empty, inside = (os.path.join(tmp, n) for n in (os.path.join("emu1", "main"), os.path.join("emu2", "p"),
+                                                                    os.path.join("emu3", "p"), os.path.join("emu1", "main", "x")))
         for d in (main, alt, empty, inside):
             os.makedirs(d, exist_ok=True)
         cloud = os.path.join(os.path.expanduser("~"), "OneDrive", "Saves")
@@ -108,3 +109,21 @@ class Alternates(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Profiles(unittest.TestCase):
+    def test_other_profiles_are_never_merged_and_one_profile_per_install(self):
+        from gamesync import links
+        tmp = tempfile.mkdtemp()
+        citron = os.path.join(tmp, "citron", "save", "0000000000000000")
+        yuzu = os.path.join(tmp, "yuzu", "save", "0000000000000000")
+        mine = "0A1B2C3D4E5F60718293A4B5C6D7E8F9"
+        for d in (os.path.join(citron, mine), os.path.join(citron, "0" * 32), os.path.join(citron, "11112222333344445555666677778888"),
+                  os.path.join(yuzu, mine), os.path.join(yuzu, "AAAA0000AAAA0000AAAA0000AAAA0000")):
+            os.makedirs(d)
+        alt = lambda p, n: {"path": p, "exists": True, "newest": n}  # noqa: E731
+        r = {"id": "switch", "entry": {"alt_units": "children"}, "detect": {"path": os.path.join(citron, mine), "alternates": [
+            alt(os.path.join(citron, "0" * 32), 9), alt(os.path.join(citron, "11112222333344445555666677778888"), 9),
+            alt(os.path.join(yuzu, "AAAA0000AAAA0000AAAA0000AAAA0000"), 9), alt(os.path.join(yuzu, mine), 1)]}}
+        self.assertEqual(list(links.alternate_paths([r]).values()), [os.path.join(yuzu, mine)])
+        shutil.rmtree(tmp, ignore_errors=True)
