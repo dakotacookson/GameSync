@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.request
 import webbrowser
 
@@ -640,6 +641,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/api/cover":
             return self._cover()
+        if path == "/api/hub-export":
+            return self._hub_export()
         routes = {"/api/ping": lambda: {"app": "gamesync", "version": VERSION},
                   "/api/library": lambda: STATE.library,
                   "/api/state": self.api_state,
@@ -744,7 +747,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if s.get("hub", {}).get("enabled"):
                 from . import hubstats
                 return dict(hubstats.snapshot(), queue=hub.public_state()["queue"])
-            return hub.member_call(s, "/hub/stats")
+            r = hub.member_call(s, "/hub/stats")
+            srv = s.get("server") or {}
+            if r.get("name") and r["name"] != srv.get("hub_name"):
+                st.update(server=dict(srv, hub_name=r["name"]))     # the hub was renamed
+            return r
         names = {"approve": "/hub/approve", "deny": "/hub/deny", "open": "/hub/open",
                  "remove": "/hub/remove", "queue": None}
         if act not in names:
@@ -763,6 +770,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if act == "queue":
             return hub.member_call(s, "/hub/queue")
         return hub.member_call(s, names[act], {k: v for k, v in b.items() if k != "action"})
+
+    def _hub_export(self):
+        """A zip of every save the hub keeps: made here on the hub, fetched from the hub elsewhere."""
+        s = st.load()
+        srv = s.get("server") or {}
+        upstream = None
+        if not s.get("hub", {}).get("enabled"):
+            if not srv.get("hub"):
+                return self._json({"error": "this device is not connected to a hub"}, 400)
+            import urllib.parse as up
+            u = up.urlsplit(srv["url"])
+            req = urllib.request.Request(f"https://{u.hostname}:{u.port or hub.JOIN_PORT}/hub/export",
+                                         headers={"X-API-Key": srv["api_key"]})
+            try:
+                upstream = urllib.request.urlopen(req, timeout=60, context=hub._client_ctx())
+            except (urllib.error.URLError, OSError) as ex:
+                return self._json({"error": f"can't reach the hub: {ex}"}, 502)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Disposition", f'attachment; filename="{hub.export_name()}"')
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        try:
+            if upstream is None:
+                core.log(f"[hub] Exported {hub.export_zip(self.wfile)} save files")
+            else:
+                with upstream:
+                    while True:
+                        chunk = upstream.read(1 << 16)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+        except OSError:
+            pass                                       # cancelled, or the hub went away mid-way
+        self.close_connection = True
 
     def _cover(self):
         import urllib.parse as up

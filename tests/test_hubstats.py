@@ -93,3 +93,39 @@ class Snapshot(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Export(unittest.TestCase):
+    def test_zip_has_every_save_and_no_syncthing_files(self):
+        import io
+        import tempfile
+        import zipfile
+        from gamesync import hub
+        a, b = tempfile.mkdtemp(prefix="sf-exp-a-"), tempfile.mkdtemp(prefix="sf-exp-b-")
+        for root, rel, data in ((a, "saves/mario.srm", b"M" * 512), (a, ".stversions/old.srm", b"old"),
+                                (a, ".stfolder/x", b""), (b, "card.raw", b"C" * 64), (b, "~syncthing~tmp.tmp", b"t")):
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            with open(os.path.join(root, rel), "wb") as f:
+                f.write(data)
+
+        class Out(io.RawIOBase):                     # a socket-like stream: write only, no seek or tell
+            def __init__(self):
+                self.buf = bytearray()
+
+            def writable(self):
+                return True
+
+            def write(self, d):
+                self.buf += d
+                return len(d)
+
+        out = Out()
+        with mock.patch.object(hub, "info", return_value={"name": "Test hub"}), \
+                mock.patch("gamesync.settings.load", return_value={}):
+            n = hub.export_zip(out, folders=[("RetroArch saves", a), ("Dolphin: GC", b), ("retroarch saves", b)])
+        self.assertEqual(n, 3)
+        z = zipfile.ZipFile(io.BytesIO(bytes(out.buf)))
+        self.assertEqual(sorted(z.namelist()), ["Dolphin_ GC/card.raw", "README.txt", "RetroArch saves/saves/mario.srm",
+                                                "retroarch saves (2)/card.raw"])
+        self.assertEqual(z.read("RetroArch saves/saves/mario.srm"), b"M" * 512)
+        self.assertIsNone(z.testzip())

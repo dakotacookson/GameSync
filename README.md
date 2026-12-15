@@ -228,6 +228,9 @@ saveferry hub                                   # see who asks to join; approve 
 - **Watching it live:** the app's *Hub* page (on the hub and on every device that joined) and the hub's web page
   show who is online, how far each device has synced, what is arriving right now, and every folder the hub
   keeps, with its size and last change.
+- **Exporting every save:** *Export all saves* on the app's Hub page (Windows and Linux) or on the hub's web
+  page downloads one `.zip` with a folder per synced folder, straight from the hub. Syncthing's own files and
+  the version history are left out.
 - **Approving devices:** in `saveferry hub` on the hub, in SaveFerry on any device that already joined
   (Settings → *Hub*), or on the hub's web page. For the web page, run `saveferry hub password` once, then open
   `https://<hub address>:8766/` in a browser at home (it warns once about the hub's own certificate).

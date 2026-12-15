@@ -131,6 +131,34 @@ _PATH_FILES = (os.path.join("syncthing", "config.xml"), os.path.join("hub-syncth
                os.path.join("conflicts", "history.json"))
 
 
+def move_shared_folder(data_dir):
+    """Android: the catalog folder in shared storage, made under the app's earlier name, moves to
+    the new name before Syncthing starts, and Syncthing's record of its path follows. If the move
+    fails the old folder stays in use (catalog.catalog_dir falls back to it)."""
+    root = _tokens()["%SDCARD%"]
+    old, new = os.path.join(root, OLD_APP_NAME), os.path.join(root, APP_NAME)
+    if not os.path.isdir(old) or os.path.exists(new):
+        return False
+    try:
+        os.rename(old, new)
+    except OSError:
+        return False
+    pat = re.compile("/" + OLD_APP_NAME + "/catalog(?![A-Za-z0-9_])")
+    for rel in _PATH_FILES:
+        f = os.path.join(data_dir, rel)
+        try:
+            with open(f, encoding="utf-8") as h:
+                text = h.read()
+        except OSError:
+            continue
+        out = pat.sub("/" + APP_NAME + "/catalog", text)
+        if out != text:
+            with open(f + ".moving", "w", encoding="utf-8") as h:
+                h.write(out)
+            os.replace(f + ".moving", f)
+    return True
+
+
 def _migrated(base):
     """The data folder, moved from the app's earlier name when only that one exists. If the move
     fails (an older copy still running holds its files), the old folder is used as it is and the

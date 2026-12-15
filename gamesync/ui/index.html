@@ -51,6 +51,7 @@ main{flex:1;overflow:auto}
 .head{display:flex;align-items:flex-end;gap:16px;margin-bottom:22px}
 .head h1{font-size:26px;margin:0;font-weight:650;letter-spacing:-.2px}
 .head p{margin:3px 0 0;color:var(--muted)}
+.head .livetag{align-self:center}
 .head .grow{flex:1}
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px}
@@ -298,7 +299,7 @@ table.ft td.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--m
 
   <!-- HUB -->
   <section class="view" id="view-hub">
-    <div class="head"><div class="grow"><h1>Hub</h1><p id="hubSubLive">Connecting to the hub…</p></div><span class="livetag" id="hubLiveTag"><span class="live-dot"></span>Live</span></div>
+    <div class="head"><div class="grow"><h1>Hub</h1><p id="hubSubLive">Connecting to the hub…</p></div><span class="livetag" id="hubLiveTag"><span class="live-dot"></span>Live</span><a class="btn" id="hubExport" href="/api/hub-export" download title="One zip of every save the hub keeps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>Export all saves</a></div>
     <div id="hubQueueBanner"></div>
     <div class="stats" id="hubStats"></div>
     <div class="hubgrid">
@@ -1098,7 +1099,8 @@ async function loadHubStats() {
 }
 function renderHubStats(h) {
   const T = h.totals || {};
-  const name = S.hub?.role === "hub" ? "This computer is the hub" : `Hub: ${S.hub?.joined || ""}`;
+  const name = S.hub?.role === "hub" ? "This computer is the hub" : `Hub: ${h.name || S.hub?.joined || ""}`;
+  $("#hubExport").hidden = S.os === "android";       // Android's app window can't save downloads
   $("#hubSubLive").textContent = `${name} · up ${fmtUp(h.uptime || 0)}${h.disk ? " · " + fmtB(h.disk.free) + " free of " + fmtB(h.disk.total) : ""}`;
   const q = h.queue || [];
   $("#hubQueueBanner").innerHTML = q.length ? `<div class="banner warn">${ICON.alert}<div class="grow"><b>${q.length === 1 ? esc(q[0].name) + " asks" : q.length + " devices ask"} to come aboard.</b> <span class="muted">${q.map(r => esc(r.name) + " from " + esc(r.ip)).join(", ")}</span></div>${q.map(r => `<button class="btn small primary" onclick="hubAct('approve','${esc(r.id)}').then(loadHubStats)">Approve ${esc(r.name)}</button>`).join("")}</div>` : "";

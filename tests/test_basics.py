@@ -105,3 +105,22 @@ class DataFolderMove(unittest.TestCase):
         os.makedirs(os.path.join(base, paths.OLD_APP_NAME)); os.makedirs(os.path.join(base, paths.APP_NAME))
         self.assertEqual(paths._migrated(base), os.path.join(base, paths.APP_NAME))
         self.assertTrue(os.path.isdir(os.path.join(base, paths.OLD_APP_NAME)))
+
+
+class SharedFolderMove(unittest.TestCase):
+    def test_android_catalog_moves_and_syncthing_follows(self):
+        import tempfile
+        from unittest import mock
+        from gamesync import paths
+        sd, data = tempfile.mkdtemp(prefix="saveferry-sd-"), tempfile.mkdtemp(prefix="saveferry-data-")
+        os.makedirs(os.path.join(sd, "GameSync", "catalog"))
+        os.makedirs(os.path.join(data, "syncthing"))
+        cfg = os.path.join(data, "syncthing", "config.xml")
+        with open(cfg, "w", encoding="utf-8") as f:
+            f.write('<folder path="/storage/emulated/0/GameSync/catalog"></folder><folder path="/x/GameSyncX"></folder>')
+        with mock.patch.object(paths, "_tokens", return_value={"%SDCARD%": sd}):
+            self.assertTrue(paths.move_shared_folder(data))
+            self.assertFalse(paths.move_shared_folder(data))
+        self.assertTrue(os.path.isdir(os.path.join(sd, "SaveFerry", "catalog")))
+        with open(cfg, encoding="utf-8") as f:
+            self.assertEqual(f.read(), '<folder path="/storage/emulated/0/SaveFerry/catalog"></folder><folder path="/x/GameSyncX"></folder>')

@@ -220,6 +220,58 @@ def public_state():
                         for m in d["members"]]}
 
 
+# --------------------------------------------------------------------------- exporting every save
+
+EXPORT_SKIP = (".stfolder", ".stversions", ".stignore", "~syncthing~", ".syncthing.")
+
+
+def export_folders():
+    """[(label, path)] of every folder the hub keeps, except SaveFerry's own catalog."""
+    from . import catalog, syncthing
+    from . import settings as st
+    b, _ = bundled.instance_for_hub(st.load()).credentials()
+    c = syncthing.Syncthing(f"http://127.0.0.1:{b['port']}", b["api_key"], "the hub's Syncthing")
+    return [(f.get("label") or f["id"], f["path"]) for f in c._req("GET", "/rest/config/folders") or []
+            if f["id"] != catalog.CATALOG_FOLDER_ID]
+
+
+def export_name():
+    return time.strftime("SaveFerry-saves-%Y-%m-%d.zip")
+
+
+def export_zip(out, folders=None):
+    """Every save the hub keeps as one zip, written straight to `out` (a stream; no temporary file,
+    so even a large collection needs no spare disk space). One top folder per synced folder.
+    Files that vanish or can't be read mid-way are skipped. Returns the number of files."""
+    import zipfile
+    from . import settings as st
+    folders = export_folders() if folders is None else folders
+    n, used = 0, set()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, allowZip64=True, strict_timestamps=False) as z:
+        for label, root in folders:
+            top = "".join(ch if ch.isalnum() or ch in " ._-()&'+,!" else "_" for ch in label).strip(" .") or "folder"
+            base, i = top, 2
+            while top.lower() in used:
+                top, i = f"{base} ({i})", i + 1
+            used.add(top.lower())
+            for dp, dns, fns in os.walk(root):
+                dns[:] = sorted(d for d in dns if not d.startswith(EXPORT_SKIP))
+                for fn in sorted(fns):
+                    if fn.startswith(EXPORT_SKIP):
+                        continue
+                    full = os.path.join(dp, fn)
+                    arc = top + "/" + os.path.relpath(full, root).replace(os.sep, "/")
+                    try:
+                        z.write(full, arc)
+                        n += 1
+                    except (OSError, ValueError):
+                        continue
+        z.writestr("README.txt", f"Saves exported from the SaveFerry hub {info(st.load())['name']} on "
+                                 f"{time.strftime('%Y-%m-%d %H:%M')}.\nOne folder per synced folder; "
+                                 f"{n} files.\n")
+    return n
+
+
 # --------------------------------------------------------------------------- the hub's web page
 # For a hub without a screen: https://<hub>:8766/ shows who asks to join, to approve them from any
 # browser at home. It needs the hub's web password (set with `saveferry hub password`); without one
@@ -288,6 +340,7 @@ input{background:#0e1923;color:#e6eef4;border:1px solid #2b4052;border-radius:9p
 .bar{height:4px;border-radius:4px;background:#213345;margin-top:5px;overflow:hidden}.bar i{display:block;height:100%;background:#1ba8b5}
 .mono{font-family:Consolas,monospace;font-size:12.5px}.ok{color:#35c98a}.warn{color:#f2a33a}.bad{color:#ff7a8a}
 .live{color:#35c98a;font-size:12px;font-weight:700;margin-left:8px}@media(max-width:640px){.tiles{grid-template-columns:repeat(2,1fr)}}
+a.btnlink{background:#1ba8b5;color:#fff;border-radius:9px;padding:8px 14px;font-weight:600;text-decoration:none;font-size:14px}a.btnlink:hover{background:#1696a2}
 code{background:#0e1923;border-radius:6px;padding:1px 6px}#err{color:#ff7a8a}</style></head><body>
 <div class="top"><svg width='40' height='40' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><defs><linearGradient id='sea' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#0b2f48'/><stop offset='1' stop-color='#13a5b3'/></linearGradient></defs><rect width='24' height='24' rx='5.3' fill='url(#sea)'/><g fill='#fff'><path d='M3.5 14.5h17l-2.6 4.6-.7.8H6.8l-.7-.8z'/><path d='M11.4 3h1.2v11.5h-1.2z'/><path d='M13.2 4.6 19 13.3h-5.8z'/><path d='M10.8 6.6v6.7H6.2z'/></g><path d='M12.6 3l3 .9-3 .9z' fill='#f2c46d'/><path d='M3 21.6q.9-1.1 1.8 0t1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0 1.8 0' fill='none' stroke='#fff' stroke-opacity='.75' stroke-width='.95' stroke-linecap='round'/></svg><div><h1>SaveFerry hub <span id="name" class="faint"></span></h1><p class="sub">Devices on your home network ask to come aboard here. Approve the ones you know.</p></div></div>
 <div id="login" class="card" style="display:none"><p id="nopw" style="display:none">This hub has no web password yet. On the hub, run <code>saveferry hub password</code>.</p>
@@ -295,7 +348,7 @@ code{background:#0e1923;border-radius:6px;padding:1px 6px}#err{color:#ff7a8a}</s
 <div id="main" style="display:none"><div class="tiles" id="tiles"></div>
 <div class="card"><h3 style="margin-top:0">Devices <span class="live">● live</span></h3><div id="devs"></div></div>
 <div class="card"><h3 style="margin-top:0">Live activity</h3><div id="feed" style="max-height:340px;overflow:auto"></div></div>
-<div class="card"><h3 style="margin-top:0">What the hub keeps</h3><div id="folders"></div></div><div class="card"><h3 style="margin-top:0">Waiting to join</h3><div id="queue"></div><div id="open" style="margin-top:10px"></div></div>
+<div class="card"><div class="row" style="border:0;padding:0 0 6px"><h3 class="grow" style="margin:0">What the hub keeps</h3><a class="btnlink" href="/hub/web/export">Export all saves (.zip)</a></div><div id="folders"></div></div><div class="card"><h3 style="margin-top:0">Waiting to join</h3><div id="queue"></div><div id="open" style="margin-top:10px"></div></div>
 <div class="card"><h3 style="margin-top:0">Joined devices</h3><div id="members"></div></div><button onclick="act({action:'logout'})">Log out</button></div>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -394,7 +447,10 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, public_state())
             if u.path == "/hub/stats" and method == "GET":
                 from . import hubstats                 # what an approved device's Hub view shows
-                return self._send(200, hubstats.snapshot())
+                return self._send(200, dict(hubstats.snapshot(), name=info(st.load())["name"]))
+            if u.path == "/hub/export" and method == "GET":
+                self.server.log(f"[hub] {m['name']} is downloading an export of every save")
+                return self._export()
             if u.path in ("/hub/approve", "/hub/deny", "/hub/open", "/hub/remove") and method == "POST":
                 b = json.loads(self._body() or b"{}")
                 if u.path == "/hub/approve":
@@ -441,6 +497,8 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
             return self._send(401, {"error": "log in first"})
         if u.path == "/hub/web/state" and method == "GET":
             return self._send(200, dict(public_state(), name=info(st.load())["name"]), headers=sec)
+        if u.path == "/hub/web/export" and method == "GET":
+            return self._export()
         if u.path == "/hub/web/stats" and method == "GET":
             from . import hubstats
             return self._send(200, hubstats.snapshot(), headers=sec)
@@ -464,6 +522,19 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
                 return self._send(400, {"error": "unknown action"})
             return self._send(200, public_state(), headers=sec)
         return self._send(404, {"error": "not found"})
+
+    def _export(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Disposition", f'attachment; filename="{export_name()}"')
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        try:
+            n = export_zip(self.wfile)
+            self.server.log(f"[hub] Exported {n} save files")
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass                                       # the download was cancelled
 
     def _proxy(self, method, u):
         from . import settings as st
