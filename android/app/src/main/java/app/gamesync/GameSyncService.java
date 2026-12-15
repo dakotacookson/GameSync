@@ -70,8 +70,7 @@ public class GameSyncService extends Service {
         try {
             StringBuilder sb = new StringBuilder();
             for (android.content.pm.ApplicationInfo ai : getPackageManager().getInstalledApplications(0)) {
-                sb.append(ai.packageName).append('
-');
+                sb.append(ai.packageName).append('\n');
             }
             java.io.File tmp = new java.io.File(dataDir, "android_packages.txt.tmp");
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
