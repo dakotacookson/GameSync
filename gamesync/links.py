@@ -322,11 +322,24 @@ def run(entry_paths, log):
         targets = list(present) + [(m, os.path.join(root, *m["create"].format(
             name=os.path.basename(src)).split("/"))) for m, root in missing]
         blocked = state.setdefault("_blocked", {})
+        src_saved_since = bool(old.get(key(src_m, src))) and list(stats[key(src_m, src)]) != old.get(key(src_m, src))
         for m, p in targets:
             if (p, m.get("inner")) == (src, src_m.get("inner")):
                 continue
             exists = _exists(p, m)
             if exists and _is_same(p, m, src, src_m):
+                continue
+            if (lk.get("hold_future") and exists and not src_saved_since and not m.get("inner")
+                    and os.path.getmtime(p) >= cut):
+                # A copy dated in the future (a wrong clock) can't be compared: it may hold newer
+                # progress. It is left alone until a save is made in either app.
+                k = f"{lk['id']}:{key(m, p)}"
+                msg = "dated in the future"
+                if blocked.get(k) != msg:
+                    blocked[k] = msg
+                    log(f"[link] {lk['title']}: {os.path.basename(p)} is dated {paths.utc_iso(os.path.getmtime(p))}"
+                        f" (a wrong clock), so SaveFerry can't tell which copy is newer and changed neither. "
+                        f"Save once in the app whose progress you want to keep; that copy then wins.")
                 continue
             if os.path.isdir(src) != os.path.isdir(p) and os.path.exists(p):
                 continue                         # a file on one side, a folder on the other
@@ -367,12 +380,13 @@ def run(entry_paths, log):
                     log(f"[link] {lk['title']}: left {m['entry']}'s copy alone ({ex}).")
                 continue
             blocked.pop(f"{lk['id']}:{key(m, p)}", None)
-            updated.append(m["entry"])
+            updated.append(os.path.basename(p) if m["entry"] == src_m["entry"] else m["entry"])
         if updated:
             changed_any = True
             note = (" Both copies had changed; the newer one was kept and the other archived."
                     if len(changed) > 1 else "")
-            log(f"[link] {lk['title']}: copied the newest save (from {src_m['entry']}, "
+            frm = os.path.basename(src) if all(m["entry"] == src_m["entry"] for m, _p in present) else src_m["entry"]
+            log(f"[link] {lk['title']}: copied the newest save (from {frm}, "
                 f"{paths.utc_iso(newest_t)}) to {', '.join(updated)}.{note}")
         present, _missing = _members(lk, entry_paths)
         state[lk["id"]] = {key(m, p): list(s) for (m, p) in present
@@ -691,10 +705,39 @@ def from_library(games, device, entries, entry_paths, log):
                 _put_link(links, by_id, changed, f"auto-{g['key'][2:]}-{region}", title, g["key"], whole)
     _ps2_banks(entries, entry_paths, links, by_id, changed)
     _x360_saves(entries, entry_paths, links, by_id, changed)
+    _ds_pairs(entries, entry_paths, links, by_id, changed)
     if changed:
         _save(links)
         log(f"[link] Sharing saves between apps for: {', '.join(changed)}")
     return changed
+
+
+DS_PAIR = {".sav": "nds-raw", ".dsv": "nds-dsv"}
+
+
+def _ds_pairs(entries, entry_paths, links, by_id, changed):
+    """DS save folders used by both a raw-save emulator (melonDS: .sav) and DraStic (.dsv): each
+    game's .sav and .dsv, named after the same ROM, are kept as one save, newest first. Only in a
+    folder that already holds both kinds, so nobody gets .dsv files they never asked for; there,
+    a game saved by only one of the two apps gets the other's file too."""
+    for eid, e in entries.items():
+        root = entry_paths.get(eid)
+        if (e.get("meta") or {}).get("system") != "nds" or not root or not os.path.isdir(root):
+            continue
+        bases = {}
+        for f in _listdir(root):
+            stem, ext = os.path.splitext(f)
+            if ext.lower() in DS_PAIR and os.path.isfile(os.path.join(root, f)) and not SKIP_COPY.search(f):
+                bases.setdefault(stem, {})[ext.lower()] = f
+        kinds = {ext for exts in bases.values() for ext in exts}
+        if kinds != set(DS_PAIR):
+            continue
+        for stem, have in sorted(bases.items()):
+            members = [{"entry": eid, "rel": have.get(ext, stem + ext), "format": fmt}
+                       for ext, fmt in DS_PAIR.items()]
+            lid = "auto-nds-" + hashlib.sha1(f"{eid}/{stem}".encode()).hexdigest()[:12]
+            _put_link(links, by_id, changed, lid, f"{stem} (DS .sav/.dsv)", None, members)
+            by_id[lid]["hold_future"] = True
 
 
 SERIAL_DIR = re.compile(r"(B[AEI][A-Z]{4}-\d{5}).*")

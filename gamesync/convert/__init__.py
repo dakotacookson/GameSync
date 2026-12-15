@@ -16,8 +16,9 @@ Format names:
   <eeprom format>|sm64             Super Mario 64's four save files inside a cartridge EEPROM
   lus-sm64                         the same in Ghostship's default.sav (little-endian fields)
   <eeprom format>|sf64 / lus-sf64  Star Fox 64 in a cartridge EEPROM / in Starship's default.sav
+  nds-raw / nds-dsv                a DS save as a raw .sav / as DraStic's and DeSmuME's .dsv (footer)
 """
-from . import n64, ps2, sf64, sm64, zelda
+from . import n64, nds, ps2, sf64, sm64, zelda
 
 
 # Games with a slot converter: N64 game code (first three letters) or title -> (codec, save chip).
@@ -36,6 +37,8 @@ class CannotConvert(Exception):
 
 
 def _base(name):
+    if name in nds.FORMATS:
+        return nds.FORMATS[name]
     f = n64.FORMATS.get(name)
     if f:
         return f

@@ -145,6 +145,7 @@ region, SaveFerry keeps them in step, and the normal sync then carries that save
   | Ocarina of Time | Ship of Harkinian ↔ N64 saves (RetroArch, plain chip files) | Slot by slot |
   | Majora's Mask | 2 Ship 2 Harkinian / Zelda64Recompiled ↔ N64 saves | Slot by slot |
   | Super Mario 64 | Ghostship / sm64coopdx ↔ N64 saves | Ghostship stores the save in PC byte order, sm64coopdx in cartridge order; the order is read from each file's own save markers |
+  | Any DS game | melonDS `.sav` ↔ DraStic `.dsv` in one save folder | DraStic's 122-byte footer is kept; an empty file never wins, and a copy dated in the future is left alone until you save again |
   | Star Fox 64 | Starship ↔ N64 saves | Starship stores its medal values and checksum in PC byte order; the checksum also tells which order a file is in |
   | Jak 1–3, X | OpenGOAL ↔ PCSX2 memory cards | The game's save bank inside the card |
 
