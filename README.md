@@ -39,7 +39,7 @@ Every device runs the same scan, with no settings to fill in. It looks four ways
 most thorough:
 
 1. **Known locations.** A built-in catalog says where each emulator and port keeps its saves on each OS, for
-   example `%APPDATA%\Ryujinx`, `~/.config/retroarch/saves` or `/storage/emulated/0/RetroArch/saves`. If the
+   example `Documents\Xenia\content`, `~/.config/retroarch/saves` or `/storage/emulated/0/RetroArch/saves`. If the
    folder is there, the app is installed.
 2. **The app's own settings.** If you moved an app's save folder, its config file says where it went (for
    example RetroArch's `savefile_directory`), and GameSync follows it.
