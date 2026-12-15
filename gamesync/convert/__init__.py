@@ -13,16 +13,19 @@ Format names:
   <chip format>|mm:<n>             Majora's Mask file n inside a flash format
   soh:json / 2ship:json            one Ship of Harkinian / 2 Ship 2 Harkinian save file
   opengoal:<game> / ps2card:<game> one Jak save bank (OpenGOAL file / PCSX2 card file)
+  <eeprom format>|sm64             Super Mario 64's four save files inside a cartridge EEPROM
+  lus-sm64                         the same in Ghostship's default.sav (little-endian fields)
 """
-from . import n64, ps2, zelda
+from . import n64, ps2, sm64, zelda
 
 
 # Games with a slot converter: N64 game code (first three letters) or title -> (codec, save chip).
-GAME_CODECS = {"CZL": ("oot", "sram"), "NZS": ("mm", "flash")}
-SLOTS = {"oot": 3, "mm": 2}             # save files each game has
+GAME_CODECS = {"CZL": ("oot", "sram"), "NZS": ("mm", "flash"), "NSM": ("sm64", "eeprom")}
+SLOTS = {"oot": 3, "mm": 2}             # save files each game has (games not listed: whole save)
 
 GAME_TITLES = {"thelegendofzeldaocarinaoftime": ("oot", "sram"), "legendofzeldaocarinaoftime": ("oot", "sram"),
-               "thelegendofzeldamajorasmask": ("mm", "flash"), "legendofzeldamajorasmask": ("mm", "flash")}
+               "thelegendofzeldamajorasmask": ("mm", "flash"), "legendofzeldamajorasmask": ("mm", "flash"),
+               "supermario64": ("sm64", "eeprom")}
 
 
 class CannotConvert(Exception):
@@ -35,6 +38,8 @@ def _base(name):
         return f
     if name == "soh:json":
         return {"to_raw": zelda.soh_raw, "from_raw": zelda.soh_with, "equal": zelda.json_equal}
+    if name == "lus-sm64":
+        return {"to_raw": sm64.lus_raw, "from_raw": sm64.lus_with, "check": sm64.lus_check}
     if name == "2ship:json":
         return {"to_raw": zelda.ship_raw, "from_raw": zelda.ship_with, "equal": zelda.json_equal}
     kind, _, game = name.partition(":")
@@ -56,9 +61,11 @@ def _fmt(name):
     if not sep:
         return outer
     game, _, slot = codec.partition(":")
-    slot = int(slot)
+    slot = int(slot) if slot else None
     game, _, region = game.partition(".")
-    if game == "oot":
+    if game == "sm64":
+        get, put, check = sm64.raw_from_chip, sm64.chip_with, sm64.chip_check
+    elif game == "oot":
         get, put, check = (lambda chip: zelda.oot_raw_from_chip(chip, slot, region),
                            lambda chip, raw: zelda.oot_chip_with(chip, slot, raw, region), zelda.oot_check)
     elif game == "mm":

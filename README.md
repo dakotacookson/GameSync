@@ -55,6 +55,19 @@ GameSync uses yours instead.
 When two apps use the same save format (Dusk and Dolphin both write `01-GZ2E-gczelda2.gci`), one click keeps a
 single save for both: the newest copy is copied to the others and the replaced copy is archived.
 
+Ports and emulators holding the same game in the same region are linked by themselves, converting where the
+formats differ. Every conversion must pass the game's own checksums first:
+- Ocarina of Time and Majora's Mask: Ship of Harkinian / 2 Ship 2 Harkinian / Zelda64Recompiled and N64 saves
+  (RetroArch, plain chip files), slot by slot.
+- Super Mario 64: Ghostship's `default.sav` stores the save in PC byte order; it is converted to and from
+  cartridge order, and each file's byte order is read from its own save markers.
+- Mario Kart 64 (SpaghettiKart) and Banjo-Kazooie (Banjo Recompiled) already use cartridge order: plain copies.
+- Jak 1-3 and X: OpenGOAL and PCSX2 memory cards. Unleashed Recompiled and Xenia: the same `SYS-DATA` file.
+
+New ports are found without catalog entries: any `*Recompiled` N64 recompilation, any `*Recomp` Xbox 360
+recompilation, OpenGOAL games, and libultraship ports (a `.o2r` archive beside the program, saving to a `Save`
+folder or to `default.sav`).
+
 ## Install
 
 1. Download the latest build from [Releases](../../releases). One file per platform; Syncthing is inside it.

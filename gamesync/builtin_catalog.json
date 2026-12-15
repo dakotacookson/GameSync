@@ -1233,14 +1233,14 @@
    "id": "ghostship",
    "name": "Super Mario 64 (Ghostship)",
    "kind": "game",
-   "source": "the project's source code",
+   "source": "the project's source code (libultraship os_eeprom.cpp writes default.sav beside the program; Android README)",
    "platforms": {
     "windows": [
      {
       "exe": [
        "ghostship.exe"
       ],
-      "save": "saves"
+      "save": "."
      }
     ],
     "linux": [
@@ -1248,21 +1248,28 @@
       "exe": [
        "ghostship.appimage"
       ],
-      "save": "saves",
-      "unverified": true
-     },
-     {
-      "path": "%XDG_DATA%/sm64/saves",
+      "save": ".",
       "unverified": true
      }
     ],
-    "android": []
+    "android": [
+     {
+      "path": "%SDCARD%/Android/data/dev.net64.ghostship/files",
+      "installed_if": "%SDCARD%/Android/data/dev.net64.ghostship/files/default.sav",
+      "unverified": true
+     }
+    ]
    },
    "meta": {
     "reader": "port",
     "system": "n64",
     "game": "Super Mario 64"
-   }
+   },
+   "notes": "The save is the single file default.sav beside the program (libultraship's EEPROM), with little-endian fields; everything else is ignored.",
+   "ignore": [
+    "!/default.sav",
+    "*"
+   ]
   },
   {
    "id": "dusk",
@@ -1362,8 +1369,13 @@
    "meta": {
     "reader": "port",
     "system": "xbox360",
-    "game": "Sonic Unleashed"
-   }
+    "game": "Sonic Unleashed",
+    "x360": {
+     "title": "534507D4",
+     "file": "SYS-DATA"
+    }
+   },
+   "notes": "Runs the game's own save code: save/SYS-DATA is the same file the game keeps in its Xenia save container (title 534507D4), so the two are linked as plain copies."
   },
   {
    "id": "infinitefusion",
@@ -1540,7 +1552,7 @@
    "name_template": "{name} (Harbour Masters port)",
    "kind": "game",
    "confidence": "unverified",
-   "source": "libultraship ports keep their .o2r files and saves beside the program",
+   "source": "libultraship ports keep their .o2r files beside the program; JSON-save ports use a Save folder, EEPROM ports write default.sav beside the program (os_eeprom.cpp)",
    "platforms": {
     "windows": [
      {
@@ -1549,6 +1561,10 @@
        "Save",
        "saves"
       ]
+     },
+     {
+      "marker": ".o2r",
+      "file": "default.sav"
      }
     ],
     "linux": [
@@ -1558,6 +1574,10 @@
        "Save",
        "saves"
       ]
+     },
+     {
+      "marker": ".o2r",
+      "file": "default.sav"
      }
     ],
     "android": [
@@ -1567,11 +1587,48 @@
        "Save",
        "saves"
       ]
+     },
+     {
+      "marker": ".o2r",
+      "file": "default.sav"
      }
     ]
    },
    "meta": {
     "reader": "port"
+   }
+  },
+  {
+   "family": "x360recomp",
+   "id_template": "{slug}",
+   "name_template": "{name} (Xbox 360 recompilation)",
+   "kind": "game",
+   "confidence": "unverified",
+   "source": "hedge-dev style recompilations keep saves in <app data>/<Name>Recomp/save (UnleashedRecomp README)",
+   "platforms": {
+    "windows": [
+     {
+      "glob": "%APPDATA%/*Recomp",
+      "save": "save",
+      "require": "save"
+     }
+    ],
+    "linux": [
+     {
+      "glob": "%XDG_CONFIG%/*Recomp",
+      "save": "save",
+      "require": "save"
+     }
+    ]
+   },
+   "names": {
+    "unleashedrecomp": "Sonic Unleashed",
+    "marathonrecomp": "Sonic the Hedgehog (2006)"
+   },
+   "meta": {
+    "reader": "port",
+    "system": "xbox360",
+    "game_from_name": true
    }
   }
  ]

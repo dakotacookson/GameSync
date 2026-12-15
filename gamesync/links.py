@@ -19,7 +19,7 @@ import shutil
 import time
 
 from . import catalog, convert, paths
-from .convert import ps2
+from .convert import ps2, sm64
 
 LINKS_FILE = "links.json"
 
@@ -537,7 +537,35 @@ def _codec(g):
     for code in (g.get("ids") or {}).get("code") or []:
         if code[:3] in convert.GAME_CODECS:
             return convert.GAME_CODECS[code[:3]]
-    return convert.GAME_TITLES.get(re.sub(r"[^a-z]", "", (g.get("title") or "").lower()))
+    return convert.GAME_TITLES.get(re.sub(r"[^a-z0-9]", "", (g.get("title") or "").lower()))
+
+
+LUS_ARCHIVES = (".o2r", ".otr")     # libultraship ports keep these beside the program
+
+
+def _whole_format(m, game, entry_paths):
+    """The format of one copy of a game whose whole save is converted (Super Mario 64), or None
+    to leave that copy out. A file says its own byte order through its save markers; a blank or
+    missing one goes by the app: default.sav beside a libultraship archive is a PC-order port."""
+    fmt = m.get("format")
+    if not fmt or game != "sm64":
+        return f"{fmt}|{game}" if fmt else None
+    if fmt.startswith("retroarch-n64:"):
+        return fmt + "|sm64"
+    full = os.path.join(entry_paths[m["entry"]], m["rel"])
+    try:
+        with open(full, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        data = b""
+    order = sm64.byte_order(data)
+    if order is None:
+        if data and len(set(data[:sm64.FILES_END])) > 1:
+            return None                          # has data but passes in neither order: never touched
+        lus = os.path.basename(full).lower() == "default.sav" and any(
+            f.lower().endswith(LUS_ARCHIVES) for f in _listdir(os.path.dirname(full)))
+        order = "little" if lus else "big"
+    return "lus-sm64" if order == "little" else fmt + "|sm64"
 
 
 def _put_link(links, by_id, changed, lid, title, game, members):
@@ -629,11 +657,14 @@ def from_library(games, device, entries, entry_paths, log):
                         _put_link(links, by_id, changed, f"auto-{g['key'][2:]}-{region}-slot{n}",
                                   f"{title}, file {n}", g["key"], mem)
                 continue
+            if codec and codec[0] not in convert.SLOTS:
+                whole = [dict(w, format=f) for w in whole if (f := _whole_format(w, codec[0], entry_paths))]
             if len({m.get("format") for m in whole}) > 1 and any("format" not in m for m in whole):
                 continue                           # a converted format against an unclear one
             if len({m["entry"] for m in whole}) >= 2:
                 _put_link(links, by_id, changed, f"auto-{g['key'][2:]}-{region}", title, g["key"], whole)
     _ps2_banks(entries, entry_paths, links, by_id, changed)
+    _x360_saves(entries, entry_paths, links, by_id, changed)
     if changed:
         _save(links)
         log(f"[link] Sharing saves between apps for: {', '.join(changed)}")
@@ -679,3 +710,32 @@ def _ps2_banks(entries, entry_paths, links, by_id, changed):
                            {"entry": cid, "rel": card_name, "inner": f"{d}/{bank}", "format": f"ps2card:{game}"}]
                     _put_link(links, by_id, changed, f"auto-ps2-{mt.group(1)}-{bank[:-4]}",
                               f"{d[:12]} {bank} (PCSX2 {card_name})", "ps2:" + mt.group(1), mem)
+
+
+def _x360_saves(entries, entry_paths, links, by_id, changed):
+    """Xbox 360 recompilations (Unleashed Recompiled) run the game's own save code, so their save
+    file is byte for byte the file the game keeps inside its save container on Xenia:
+    content/<profile>/<title id>/00000001/<container>/<file>. Linked as plain copies, and only
+    with containers Xenia already made (their names come from the game, never guessed)."""
+    xenia = [(eid, entry_paths[eid]) for eid, e in entries.items()
+             if (e.get("meta") or {}).get("reader") == "xenia" and entry_paths.get(eid)
+             and os.path.isdir(entry_paths[eid])]
+    if not xenia:
+        return
+    for eid, e in entries.items():
+        x = (e.get("meta") or {}).get("x360") or {}
+        root = entry_paths.get(eid)
+        if not (x.get("title") and x.get("file") and root):
+            continue
+        tid, name = x["title"].upper(), x["file"]
+        members = [{"entry": eid, "rel": name}]
+        for xid, xroot in xenia:
+            for pat in (os.path.join(xroot, "*", tid, "00000001", "*", name),
+                        os.path.join(xroot, tid, "00000001", "*", name)):
+                for f in sorted(glob.glob(pat)):
+                    if os.path.isfile(f):
+                        members.append({"entry": xid, "rel": os.path.relpath(f, xroot).replace("\\", "/")})
+        if len(members) >= 2:
+            _put_link(links, by_id, changed, f"auto-x360-{tid.lower()}-{eid}",
+                      f"{(e.get('meta') or {}).get('game') or e.get('name')} (Xbox 360)", None, members)
+

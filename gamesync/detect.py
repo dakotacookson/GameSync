@@ -192,22 +192,31 @@ def wanted_names(entries, families=()):
     return names
 
 
-def _marker_matches(rule, exe_index):
+def _marker_matches(rule, exe_index, known_exes=frozenset()):
     """Folders holding a marker file type (e.g. .o2r = a libultraship port), named after
-    the program found beside it."""
+    the program found beside it. Checked on disk now (the drive index can be stale), and a
+    program a catalog entry already names is that entry's install, never a new game."""
     out = []
     for d in sorted(exe_index.markers.get(rule["marker"], ())):
         try:
-            exes = [f for f in os.listdir(d) if f.lower().endswith((".exe", ".appimage"))
-                    and "unins" not in f.lower()]
+            names = os.listdir(d)
         except OSError:
             continue
-        if not exes:
+        if not any(f.lower().endswith(rule["marker"]) for f in names):
+            continue
+        exes = [f for f in names if f.lower().endswith((".exe", ".appimage")) and "unins" not in f.lower()]
+        if not exes or any(f.lower() in known_exes for f in exes):
             continue
         name = os.path.splitext(sorted(exes, key=len)[0])[0]
+        if rule.get("file"):
+            # One save file beside the program (libultraship's EEPROM: default.sav): the folder
+            # is synced with everything but that file ignored.
+            if os.path.isfile(os.path.join(d, rule["file"])):
+                out.append((d, name, ".", ["!/" + rule["file"], "*"]))
+            continue
         for sub in rule.get("saves", []):
             if os.path.isdir(os.path.join(d, sub)):
-                out.append((d, name, sub))
+                out.append((d, name, sub, None))
                 break
     return out
 
@@ -228,7 +237,9 @@ def expand_families(families, entries, exe_index=None, osn=None, claimed_paths=(
             if "marker" in rule:
                 if exe_index is None:
                     continue
-                for d, name, sub in _marker_matches(rule, exe_index):
+                known = {x.lower() for e in entries for rules in (e.get("platforms") or {}).values()
+                         for r in rules or [] for x in (r.get("exe") or [])}
+                for d, name, sub, ignore in _marker_matches(rule, exe_index, known):
                     save = os.path.normpath(os.path.join(d, sub))
                     if os.path.normcase(save) in claimed or os.path.normcase(d) in claimed:
                         continue
@@ -241,9 +252,9 @@ def expand_families(families, entries, exe_index=None, osn=None, claimed_paths=(
                         "id": eid, "folder_id": "gs-" + eid, "server_dir": eid,
                         "name": fam.get("name_template", "{name}").format(name=name),
                         "kind": fam.get("kind", "game"), "family": fam["family"],
-                        "meta": dict(fam.get("meta") or {}, game=name),
+                        "meta": dict(fam.get("meta") or {}, game=name, **({"system": "n64"} if ignore else {})),
                         "confidence": fam.get("confidence", "unverified"),
-                        "ignore": fam.get("ignore", []),
+                        "ignore": ignore or fam.get("ignore", []),
                         "platforms": {osn: [{"path": save, "installed_if": d}]},
                     })
                 continue
