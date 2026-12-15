@@ -478,6 +478,42 @@ def _locked_android(entry, rules):
     return None
 
 
+ZERO_PROFILE = "0" * 32
+
+
+def switch_profiles(profile_dir):
+    """The user profiles a Switch emulator (yuzu and its forks) really has, as save-folder names,
+    from its nand/system/save/8000000000000010/su/avators/profiles.dat; None when that file is
+    not there. Each folder name is the profile's 16-byte ID written backwards in hex."""
+    nand = profile_dir
+    for _ in range(4):                       # <nand>/user/save/0000000000000000/<profile>
+        nand = os.path.dirname(nand)
+    pf = os.path.join(nand, "system", "save", "8000000000000010", "su", "avators", "profiles.dat")
+    try:
+        with open(pf, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return None
+    out = set()
+    for i in range(16, len(data) - 15, 0xC8):  # a 16-byte header, then 0xC8-byte user entries
+        uid = data[i:i + 16]
+        if any(uid):
+            out.add(uid[::-1].hex().upper())
+    return out or None
+
+
+def _switch_profile_ok(path):
+    """A Switch save folder that belongs to a real user of its emulator (never the all-zero
+    folder, never a folder its emulator does not list as a user)."""
+    name = os.path.basename(path.rstrip("\/")).upper()
+    if name == ZERO_PROFILE:
+        return False
+    if not re.fullmatch(r"[0-9A-F]{32}", name):
+        return True                          # not a profile folder (Peanuts' Switch/<title ID>)
+    users = switch_profiles(path.rstrip("\/"))
+    return users is None or name in users
+
+
 def detect_entry(entry, exe_index, osn=None):
     """Detect one catalog entry on this device.
 
@@ -499,6 +535,9 @@ def detect_entry(entry, exe_index, osn=None):
             c["prefer"] = bool(rule.get("prefer"))
             c["newest"], c["future"] = paths.newest_mtime(c["path"]) if c["exists"] else (0.0, [])
             cands.append(c)
+
+    if (entry.get("meta") or {}).get("system") == "switch":
+        cands = [c for c in cands if _switch_profile_ok(c["path"])]
 
     # Unverified rules (and entries) never create folders: only an existing save folder counts.
     all_unverified = entry.get("confidence") == "unverified"

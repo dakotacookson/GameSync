@@ -127,3 +127,25 @@ class Profiles(unittest.TestCase):
             alt(os.path.join(yuzu, "AAAA0000AAAA0000AAAA0000AAAA0000"), 9), alt(os.path.join(yuzu, mine), 1)]}}
         self.assertEqual(list(links.alternate_paths([r]).values()), [os.path.join(yuzu, mine)])
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+class SwitchUsers(unittest.TestCase):
+    def test_only_users_the_emulator_lists_count(self):
+        from gamesync import detect
+        tmp = tempfile.mkdtemp()
+        nand = os.path.join(tmp, "user", "nand")
+        save = os.path.join(nand, "user", "save", "0000000000000000")
+        me = "0A1B2C3D4E5F60718293A4B5C6D7E8F9"
+        for p in (me, "0" * 32, "11112222333344445555666677778888"):
+            os.makedirs(os.path.join(save, p, "0100F2C0115B6000"))
+        pf = os.path.join(nand, "system", "save", "8000000000000010", "su", "avators")
+        os.makedirs(pf)
+        entry = bytes.fromhex(me)[::-1]
+        with open(os.path.join(pf, "profiles.dat"), "wb") as fh:
+            fh.write(bytes(16) + (entry + entry + bytes(0xC8 - 32)) + bytes(0xC8 * 7))
+        self.assertEqual(detect.switch_profiles(os.path.join(save, me)), {me})
+        self.assertTrue(detect._switch_profile_ok(os.path.join(save, me)))
+        self.assertFalse(detect._switch_profile_ok(os.path.join(save, "0" * 32)))
+        self.assertFalse(detect._switch_profile_ok(os.path.join(save, "11112222333344445555666677778888")))
+        self.assertTrue(detect._switch_profile_ok(os.path.join(tmp, "Switch")))       # Peanuts' folder
+        shutil.rmtree(tmp, ignore_errors=True)
