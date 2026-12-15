@@ -184,7 +184,7 @@ class ExeIndex:
 
 
 def wanted_names(entries, families=()):
-    names = set()
+    names = set(DISTRO_PROGRAMS)
     for e in list(entries) + list(families):
         for rules in (e.get("platforms") or {}).values():
             for r in rules or []:
@@ -345,11 +345,33 @@ def _expand_globs(cands):
     return out
 
 
-def _find_roots():
+# All-in-one emulation setups keep every emulator's saves under their own folder, laid out by
+# system (Batocera /userdata/saves, RetroBat <install>/saves, RetroDECK <user folder>/retrodeck/saves,
+# EmuDeck's Emulation/saves links). Their layouts are not documented in full, so save folders are
+# recognised inside them by their own shape ('find' rules), never by a guessed path.
+DISTRO_ROOTS = {
+    "linux": ["~/retrodeck/saves", "/run/media/*/retrodeck/saves", "/run/media/*/*/retrodeck/saves",
+              "/userdata/saves", "~/Emulation/saves", "/run/media/*/Emulation/saves"],
+    "windows": ["C:/RetroBat/saves", "D:/RetroBat/saves", "E:/RetroBat/saves"],
+}
+DISTRO_PROGRAMS = {"retrobat.exe": "saves"}      # a RetroBat installed anywhere: the folder beside it
+
+
+def _find_roots(exe_index=None):
     """Storage searched by 'find' rules: on Android, internal storage plus every SD card or
-    USB drive; elsewhere nothing yet (desktop rules use install locations instead)."""
+    USB drive; on Windows and Linux, the save folders of all-in-one emulation setups."""
     if paths.os_name() != "android":
-        return []
+        roots = []
+        for pat in DISTRO_ROOTS.get(paths.os_name(), []):
+            roots += glob.glob(os.path.expanduser(pat))
+        if exe_index is not None:
+            for exe, sub in DISTRO_PROGRAMS.items():
+                roots += [os.path.join(d, sub) for d in exe_index.find([exe])]
+        out = []
+        for r in roots:
+            if os.path.isdir(r) and paths.canonical(r) not in {paths.canonical(x) for x in out}:
+                out.append(r)
+        return out
     roots = [paths.expand("%SDCARD%")]
     try:
         roots += [os.path.join("/storage", d) for d in os.listdir("/storage") if d not in ("self", "emulated")]
@@ -394,8 +416,11 @@ def _eval_rule(rule, exe_index):
     if "find" in rule:
         # Recognise a save folder by its layout wherever the user put it: the top of each
         # storage drive, up to two folders down, or inside any app's Android/data folder.
-        for root in _find_roots():
-            for pre in ("", "*", os.path.join("*", "*"), os.path.join("Android", "data", "*", "files")):
+        android = paths.os_name() == "android"
+        pres = (("", "*", os.path.join("*", "*"), os.path.join("Android", "data", "*", "files")) if android
+                else ("", "*", os.path.join("*", "*"), os.path.join("*", "*", "*")))
+        for root in _find_roots(exe_index):
+            for pre in pres:
                 for m in glob.glob(os.path.join(root, pre, rule["find"])):
                     m = os.path.normpath(m)
                     if os.path.isdir(m) and all(os.path.exists(os.path.normpath(os.path.join(m, n)))
@@ -424,10 +449,33 @@ def _eval_rule(rule, exe_index):
         if not p:
             return out
         inst = paths.expand(rule.get("installed_if")) if rule.get("installed_if") else p
-        installed = bool(inst and os.path.exists(inst))
+        # A wildcard in installed_if asks for real content (e.g. at least one save folder).
+        installed = bool(inst and (glob.glob(inst) if "*" in inst else os.path.exists(inst)))
+        if rule.get("installed_if") and "*" in rule["installed_if"] and not installed:
+            return out                                       # no real saves yet: not this app's folder
         if installed or os.path.isdir(p) or "*" in p:      # a wildcard is matched just after
             out.append({"path": _join(p, append), "installed": True, "via": "standard location"})
     return out
+
+
+def _locked_android(entry, rules):
+    """The package of an installed app whose saves are in its private Android/data folder that
+    this app cannot open (Android 11 and newer), or None."""
+    pkgs = list((entry.get("meta") or {}).get("android_packages") or [])
+    for r in rules:
+        for k in ("path", "installed_if"):
+            pk = paths.android_data_package(r.get(k) or "")
+            if pk and pk not in pkgs:
+                pkgs.append(pk)
+    installed = paths.android_packages()
+    for pk in pkgs:
+        if pk in installed:
+            d = os.path.join(paths.expand("%SDCARD%") or "/storage/emulated/0", "Android", "data", pk)
+            try:
+                os.listdir(d)
+            except OSError:
+                return pk
+    return None
 
 
 def detect_entry(entry, exe_index, osn=None):
@@ -455,12 +503,21 @@ def detect_entry(entry, exe_index, osn=None):
     all_unverified = entry.get("confidence") == "unverified"
     cands = [c for c in cands if c["exists"] or not (c["unverified"] or all_unverified)]
     existing = [c for c in cands if c["exists"]]
+    if not existing and osn == "android":
+        locked = _locked_android(entry, rules)
+        if locked:
+            return {"state": "absent", "path": None, "via": None, "alternates": [], "future": [],
+                    "locked": locked}
     if not cands:
         return {"state": "absent", "path": None, "via": None, "alternates": [], "future": []}
 
     pool = existing or cands
     # Prefer the folder with the most recent real save activity.
     best = max(pool, key=lambda c: c["newest"])
+    if os.path.islink(best["path"].rstrip("\\/")):
+        # A shortcut to the real save folder (EmuDeck's Emulation/saves/*): sync the real folder,
+        # so the same saves can never be synced twice through two paths.
+        best = dict(best, path=os.path.realpath(best["path"]), via=best["via"] + " (followed a link)")
     others = [{"path": c["path"], "via": c["via"], "exists": c["exists"], "newest": c["newest"]}
               for c in cands if c is not best]
     return {

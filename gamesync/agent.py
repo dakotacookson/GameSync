@@ -94,6 +94,7 @@ def _detect_only():
     for e, d in det:
         e2 = (catalog.apply_site([e], site) or [e])[0]
         status = ("skipped on this device" if e2["id"] in skip else
+                  "locked by Android" if d.get("locked") else
                   "not on this device" if d["state"] == "absent" else "not connected")
         out.append(_entry_dict(e2, d, status, [], []))
     return {"time": time.time(), "entries": out, "connected": False, "global": [], "global_notes": [],

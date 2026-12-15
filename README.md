@@ -55,6 +55,17 @@ most thorough:
    - a Harbour Masters / libultraship port is any program with a `.o2r` archive beside it, saving to a `Save`
      folder or to `default.sav`.
 
+**All-in-one setups** keep every emulator's saves in their own folder: Batocera (`/userdata/saves`), RetroBat
+(`saves` beside `retrobat.exe`), RetroDECK (`retrodeck/saves`) and EmuDeck (`Emulation/saves`, whose folders are
+links). Inside those, save folders are recognised by their own shape (a memory-card folder holding `Mcd001.ps2`,
+a Switch `nand/user/save` tree, `PSP/SAVEDATA`…), and links are followed to the real folder so nothing is synced
+twice. Launchers such as ES-DE, Daijisho, Pegasus, Cocoon and Beacon keep no saves of their own: they start your
+emulators, which GameSync finds as usual.
+
+**Android:** apps that keep saves in their private `Android/data` folder can't be read by other apps on
+Android 11 and newer (some handhelds allow it anyway). GameSync shows these as *Locked by Android* and explains
+how to point the app at a normal folder instead of calling them missing.
+
 Anything still missed can be added once in the app (*Add*): pick the folder, and GameSync turns it into a rule
 that also works on your other devices and shares it with them. Nobody adds the same thing twice.
 
@@ -67,10 +78,11 @@ that also works on your other devices and shares it with them. Nobody adds the s
 | Nintendo 64 | Project64, Mupen64Plus, simple64 |
 | DS / 3DS | melonDS, DraStic, DeSmuME / Azahar, Citra, Lime3DS |
 | GameCube / Wii / Wii U | Dolphin (memory cards per region) / Dolphin / Cemu |
-| Switch and Switch 2 | Eden, Citron and the other Switch emulators; Peanuts Native |
-| PlayStation 1–4, PSP, Vita | DuckStation, PCSX2, RPCS3, shadPS4, PPSSPP, Vita3K |
+| Switch and Switch 2 | Eden, Citron and every yuzu-style fork (found by its save layout under any folder name), Ryujinx/Ryubing, Peanuts Native |
+| PlayStation 1–4, PSP, Vita | DuckStation, PCSX2 and ARMSX2/NetherSX2 on Android, RPCS3 (and Android PS3 emulators using its layout), shadPS4, PPSSPP, Vita3K |
+| Dreamcast / Saturn / arcade | Flycast, Redream, Mednafen, Yaba Sanshiro, MAME |
 | Xbox 360 | Xenia |
-| PC ports and recompilations | Ship of Harkinian, 2 Ship 2 Harkinian, SpaghettiKart, Ghostship, Dusk, Triforce, Unleashed Recompiled, OpenGOAL (Jak 1–3, X), every N64 recompilation, Pokémon Infinite Fusion |
+| PC ports and recompilations | Ship of Harkinian, 2 Ship 2 Harkinian, SpaghettiKart, Ghostship, sm64coopdx, Dusk, Triforce, Unleashed Recompiled, every Xbox 360 `…Recomp`, OpenGOAL (Jak 1–3, X), every N64 recompilation, Harbour Masters ports (Starship…), Pokémon Infinite Fusion |
 | Other | ScummVM |
 
 ---
@@ -117,6 +129,7 @@ region, GameSync keeps them in step, and the normal sync then carries that save 
   | Twilight Princess and other GameCube games | Dusk ↔ Dolphin |
   | Banjo-Kazooie | Banjo Recompiled ↔ RetroArch / plain N64 saves |
   | Mario Kart 64 | SpaghettiKart ↔ RetroArch / plain N64 saves |
+  | Any game with battery saves | The same game under two ROM names or two RetroArch cores, or in RetroArch and a standalone emulator (same file type and size only) |
   | Sonic Unleashed | Unleashed Recompiled ↔ Xenia (the same `SYS-DATA` file) |
   | Switch games | Peanuts Native ↔ Switch emulators (by title ID) |
 
@@ -126,7 +139,7 @@ region, GameSync keeps them in step, and the normal sync then carries that save 
   |---|---|---|
   | Ocarina of Time | Ship of Harkinian ↔ N64 saves (RetroArch, plain chip files) | Slot by slot |
   | Majora's Mask | 2 Ship 2 Harkinian / Zelda64Recompiled ↔ N64 saves | Slot by slot |
-  | Super Mario 64 | Ghostship ↔ N64 saves | Ghostship stores the save in PC byte order; the order is read from each file's own save markers |
+  | Super Mario 64 | Ghostship / sm64coopdx ↔ N64 saves | Ghostship stores the save in PC byte order, sm64coopdx in cartridge order; the order is read from each file's own save markers |
   | Jak 1–3, X | OpenGOAL ↔ PCSX2 memory cards | The game's save bank inside the card |
 
 **Every conversion is checksum-gated.** The source must pass the game's own checks, converting it back must
@@ -162,7 +175,9 @@ is never linked with the N64 game.
 
 ## Where you might still need to step in
 
-- **RetroArch saves are named after the ROM file,** so give your ROMs the same names on every device.
+- **RetroArch saves are named after the ROM file.** Two names for the same game in the same region are kept in
+  step automatically, but a ROM GameSync can't identify (no recognisable title or ID) only syncs under its own
+  name.
 - **An app GameSync has never heard of,** that matches no pattern and saves somewhere unusual, needs one *Add*.
   It then works on all your devices.
 - **Save locations not yet confirmed on a real install** are only used if the folder already exists, so

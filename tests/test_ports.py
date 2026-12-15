@@ -162,6 +162,75 @@ class PortLinks(unittest.TestCase):
         self.assertFalse([x for x in self.links.load() if x["id"].startswith("auto-x360")])
 
 
+class SameFormat(unittest.TestCase):
+    """Battery saves of one game under two ROM names (or in two apps) stay in step, but only
+    when they are plainly the same format."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="gamesync-same-")
+        os.environ["GAMESYNC_DATA"] = os.path.join(self.tmp, "data")
+        from gamesync import catalog, links, meta
+        meta.ONLINE = False
+        self.links, self.catalog, self.meta = links, catalog, meta
+        self._cat = catalog.catalog_dir
+        catalog.catalog_dir = lambda: os.makedirs(os.path.join(self.tmp, "cat"), exist_ok=True) or             os.path.join(self.tmp, "cat")
+        self.ra = os.path.join(self.tmp, "retroarch")
+        self.entries = {"retroarch": {"id": "retroarch", "name": "RetroArch", "meta": {"reader": "files"}},
+                        "sm64coopdx": {"id": "sm64coopdx", "name": "sm64coopdx",
+                                       "meta": {"reader": "port", "system": "n64", "game": "Super Mario 64",
+                                                "region": "us"}}}
+        self.paths = {"retroarch": self.ra, "sm64coopdx": os.path.join(self.tmp, "coop")}
+        for d in self.paths.values():
+            os.makedirs(d, exist_ok=True)
+        self.log = []
+
+    def tearDown(self):
+        self.catalog.catalog_dir = self._cat
+        os.environ.pop("GAMESYNC_DATA", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def sync(self):
+        items = []
+        for eid, path in self.paths.items():
+            items += self.meta.scan_saves(self.entries[eid], path)
+        for it in items:
+            it["device"] = "here"
+        games = self.meta.merge(items, {})
+        self.links.from_library(games, "here", self.entries, self.paths, self.log.append)
+        self.links.run(self.paths, self.log.append)
+
+    def test_two_rom_names_of_one_snes_game_stay_in_step(self):
+        a = os.path.join(self.ra, "Super Metroid (USA).srm")
+        b = os.path.join(self.ra, "snes", "Super Metroid (USA, Europe).srm")
+        put(a, b"OLD!" * 2048, 5000)
+        put(b, b"NEW!" * 2048, 10)
+        self.sync()
+        self.assertEqual(get(a), b"NEW!" * 2048)
+
+    def test_different_sizes_are_never_linked(self):
+        a = os.path.join(self.ra, "Super Metroid (USA).srm")
+        b = os.path.join(self.ra, "snes", "Super Metroid (USA, Europe).srm")
+        put(a, b"OLD!" * 2048, 5000)
+        put(b, b"NEW!" * 1024, 10)
+        self.sync()
+        self.assertEqual(get(a), b"OLD!" * 2048)
+
+    def test_regions_still_never_mix(self):
+        a = os.path.join(self.ra, "Super Metroid (USA).srm")
+        b = os.path.join(self.ra, "Super Metroid (Japan).srm")
+        put(a, b"OLD!" * 2048, 5000)
+        put(b, b"NEW!" * 2048, 10)
+        self.sync()
+        self.assertEqual(get(a), b"OLD!" * 2048)
+
+    def test_sm64coopdx_links_as_a_us_cartridge_save(self):
+        put(os.path.join(self.paths["sm64coopdx"], "sm64_save_file.bin"), eeprom(0x7F, "big"), 10)
+        srm = os.path.join(self.ra, "Super Mario 64 (USA).srm")
+        put(srm, convert.convert("n64:eeprom|sm64", eeprom(1), "retroarch-n64:eeprom|sm64", None), 5000)
+        self.sync()
+        self.assertEqual(get(srm)[:0x1C0], eeprom(0x7F)[:0x1C0])
+
+
 class PortFamily(unittest.TestCase):
     def test_a_libultraship_port_with_default_sav_syncs_only_that_file(self):
         from gamesync import detect

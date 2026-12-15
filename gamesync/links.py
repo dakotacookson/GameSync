@@ -454,6 +454,7 @@ def _region(text):
 
 
 SAVE_EXT = (".sav", ".bin", ".eep", ".fla", ".sra", ".srm")
+BATTERY_EXT = (".srm", ".sav", ".dsv", ".eep", ".sra", ".fla")
 ROM_EXT = (".z64", ".n64", ".v64")
 
 
@@ -525,9 +526,15 @@ def _specs(copy, entry, root, system=None):
         return [((card + "/" if card else "") + os.path.basename(rel), None, GCI_REGION.get(gid[3:4]), None)
                 for rel in copy.get("files") or []]
     if system != "n64":
-        return []
+        # Other systems: battery saves in the same format (RetroArch, Snes9x, melonDS…) are
+        # shared as plain copies; from_library only links copies with the same extension and size.
+        if copy.get("port") or (entry.get("meta") or {}).get("reader") != "files":
+            return []
+        return [(rel.replace("\\", "/"), None, _region(os.path.basename(rel)), None)
+                for rel in copy.get("files") or [] if rel.lower().endswith(BATTERY_EXT)]
     if copy.get("port"):
-        return [(r, f, g, None) for r, f, g in _port_n64_saves(root)] + _port_json_saves(root)
+        fixed = (entry.get("meta") or {}).get("region")     # a port that only accepts one region's ROM
+        return [(r, f, g or fixed, None) for r, f, g in _port_n64_saves(root)] + _port_json_saves(root)
     return [(rel.replace("\\", "/"), "retroarch-n64:*", _region(os.path.basename(rel)), None)
             for rel in copy.get("files") or [] if rel.lower().endswith(".srm")]
 
@@ -568,6 +575,19 @@ def _whole_format(m, game, entry_paths):
     return "lus-sm64" if order == "little" else fmt + "|sm64"
 
 
+def _same_shape(members, entry_paths):
+    """Plain copies are only made between saves with the same extension and the same size (the
+    same save chip): two cores that store a system's saves differently are never linked."""
+    exts = {os.path.splitext(m["rel"])[1].lower() for m in members}
+    sizes = set()
+    for m in members:
+        try:
+            sizes.add(os.path.getsize(os.path.join(entry_paths[m["entry"]], m["rel"])))
+        except OSError:
+            return False
+    return len(exts) == 1 and len(sizes) == 1
+
+
 def _put_link(links, by_id, changed, lid, title, game, members):
     lk = {"id": lid, "title": title, "game": game, "auto": True, "created": int(time.time()),
           "members": members}
@@ -602,8 +622,8 @@ def from_library(games, device, entries, entry_paths, log):
                         and _region(entry_paths[eid]) == GCI_REGION.get(gid[3:4])
                         and not any(c["entry"] == eid for c in mine)):
                     mine.append({"entry": eid, "system": "gc", "ids": {"gci": gid}, "files": sorted(names)})
-        if len({c["entry"] for c in mine}) < 2:
-            continue
+        if len({c["entry"] for c in mine}) < 2 and sum(len(c.get("files") or []) for c in mine) < 2:
+            continue                               # one save in one app: nothing to share
         by_region = {}
         for c in mine:
             for rel, fmt, region, slot in _specs(c, entries[c["entry"]], entry_paths[c["entry"]], system):
@@ -618,7 +638,7 @@ def from_library(games, device, entries, entry_paths, log):
             next(iter(by_region.values())).extend(slotted)
         codec = _codec(g)
         for region, members in by_region.items():
-            if region is None or len({m["entry"] for m in members}) < 2:
+            if region is None or len({(m["entry"], m["rel"]) for m in members}) < 2:
                 continue                           # unknown region: never mixed with anything
             chips = {m["format"].split(":")[1] for m in members
                      if m["format"] and m["format"].startswith(("n64:", "retroarch-n64:"))
@@ -661,7 +681,9 @@ def from_library(games, device, entries, entry_paths, log):
                 whole = [dict(w, format=f) for w in whole if (f := _whole_format(w, codec[0], entry_paths))]
             if len({m.get("format") for m in whole}) > 1 and any("format" not in m for m in whole):
                 continue                           # a converted format against an unclear one
-            if len({m["entry"] for m in whole}) >= 2:
+            if system not in ("gc", "n64") and not _same_shape(whole, entry_paths):
+                continue                           # plain copies only between identical formats
+            if len({(m["entry"], m["rel"]) for m in whole}) >= 2:
                 _put_link(links, by_id, changed, f"auto-{g['key'][2:]}-{region}", title, g["key"], whole)
     _ps2_banks(entries, entry_paths, links, by_id, changed)
     _x360_saves(entries, entry_paths, links, by_id, changed)

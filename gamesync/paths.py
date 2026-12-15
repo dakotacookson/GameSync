@@ -6,6 +6,7 @@ Catalog entries use tokens so one entry can describe every OS:
   %SDCARD%                                                            (Android)
 """
 import os
+import re
 import sys
 import time
 
@@ -85,6 +86,24 @@ def inside(child, parent):
     """True when child is a folder strictly inside parent."""
     c, p = canonical(child), canonical(parent)
     return bool(c and p) and c != p and c.startswith(p.rstrip("\\/") + os.sep)
+
+
+def android_packages():
+    """Apps installed on this Android device (written by the app at start), or an empty set."""
+    try:
+        with open(os.path.join(data_dir(), "android_packages.txt"), encoding="utf-8") as fh:
+            return {ln.strip() for ln in fh if ln.strip()}
+    except OSError:
+        return set()
+
+
+ANDROID_DATA = re.compile(r"[\\/]Android[\\/]data[\\/]([A-Za-z0-9_.]+)")
+
+
+def android_data_package(path):
+    """The app whose private Android/data folder a path is in, or None."""
+    m = ANDROID_DATA.search(path or "")
+    return m.group(1) if m else None
 
 
 def data_dir():

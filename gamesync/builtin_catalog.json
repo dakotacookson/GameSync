@@ -83,7 +83,7 @@
    "name": "Nintendo Switch and Switch 2 (Eden, Citron, yuzu, Sudachi, Lichii and other forks)",
    "kind": "system",
    "source": "checked on a real install + OpenSave presets; checked on a real install (Android: AYN Thor); Switch 2 forks (Lichii, Frichii, Eglantine, Pound) unverified, same layout assumed",
-   "notes": "Synced per user profile: the profile ID is random per install, so each device's own profile folder is used and the ID never enters the synced data.",
+   "notes": "Synced per user profile: the profile ID is random per install, so each device's own profile folder is used and the ID never enters the synced data. Any fork is found by its save layout (nand/user/save/0000000000000000/<profile>) under any folder name, so renamed forks need no update.",
    "platforms": {
     "windows": [
      {
@@ -146,6 +146,12 @@
      {
       "path": "%APPDATA%/pound/nand/user/save/0000000000000000/*",
       "unverified": true
+     },
+     {
+      "find": "nand/user/save/0000000000000000/*"
+     },
+     {
+      "path": "%APPDATA%/*/nand/user/save/0000000000000000/*"
      }
     ],
     "linux": [
@@ -192,6 +198,15 @@
      {
       "path": "%XDG_DATA%/pound/nand/user/save/0000000000000000/*",
       "unverified": true
+     },
+     {
+      "find": "nand/user/save/0000000000000000/*"
+     },
+     {
+      "path": "%XDG_DATA%/*/nand/user/save/0000000000000000/*"
+     },
+     {
+      "path": "%FLATPAK%/*/data/*/nand/user/save/0000000000000000/*"
      }
     ],
     "android": [
@@ -263,6 +278,9 @@
      {
       "path": "%APPDATA%/Citra/sdmc/Nintendo 3DS",
       "installed_if": "%APPDATA%/Citra"
+     },
+     {
+      "find": "sdmc/Nintendo 3DS"
      }
     ],
     "linux": [
@@ -286,6 +304,9 @@
      {
       "path": "%XDG_DATA%/citra-emu/sdmc/Nintendo 3DS",
       "installed_if": "%XDG_DATA%/citra-emu"
+     },
+     {
+      "find": "sdmc/Nintendo 3DS"
      }
     ],
     "android": [
@@ -420,6 +441,9 @@
      {
       "path": "%APPDATA%/Dolphin Emulator/GC/USA",
       "installed_if": "%APPDATA%/Dolphin Emulator"
+     },
+     {
+      "find": "GC/USA"
      }
     ],
     "linux": [
@@ -430,6 +454,9 @@
      {
       "path": "%FLATPAK%/org.DolphinEmu.dolphin-emu/data/dolphin-emu/GC/USA",
       "installed_if": "%FLATPAK%/org.DolphinEmu.dolphin-emu"
+     },
+     {
+      "find": "GC/USA"
      }
     ],
     "android": [
@@ -480,6 +507,9 @@
      {
       "path": "%APPDATA%/Dolphin Emulator/GC/EUR",
       "unverified": true
+     },
+     {
+      "find": "GC/EUR"
      }
     ],
     "linux": [
@@ -490,6 +520,9 @@
      {
       "path": "%FLATPAK%/org.DolphinEmu.dolphin-emu/data/dolphin-emu/GC/EUR",
       "unverified": true
+     },
+     {
+      "find": "GC/EUR"
      }
     ],
     "android": [
@@ -535,6 +568,9 @@
      {
       "path": "%APPDATA%/Dolphin Emulator/Wii/title",
       "installed_if": "%APPDATA%/Dolphin Emulator/Wii"
+     },
+     {
+      "find": "Wii/title"
      }
     ],
     "linux": [
@@ -545,6 +581,9 @@
      {
       "path": "%FLATPAK%/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Wii/title",
       "installed_if": "%FLATPAK%/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Wii"
+     },
+     {
+      "find": "Wii/title"
      }
     ],
     "android": [
@@ -590,6 +629,9 @@
      {
       "path": "%APPDATA%/Cemu/mlc01/usr/save",
       "installed_if": "%APPDATA%/Cemu/mlc01"
+     },
+     {
+      "find": "mlc01/usr/save"
      }
     ],
     "linux": [
@@ -600,9 +642,16 @@
      {
       "path": "%FLATPAK%/info.cemu.Cemu/data/Cemu/mlc01/usr/save",
       "unverified": true
+     },
+     {
+      "find": "mlc01/usr/save"
      }
     ],
-    "android": []
+    "android": [
+     {
+      "find": "mlc01/usr/save"
+     }
+    ]
    },
    "meta": {
     "reader": "wiiu",
@@ -631,6 +680,13 @@
      {
       "path": "%DOCUMENTS%/DuckStation/memcards",
       "installed_if": "%DOCUMENTS%/DuckStation"
+     },
+     {
+      "find": "memcards",
+      "near": [
+       "shared_card_1.mcd"
+      ],
+      "unverified": true
      }
     ],
     "linux": [
@@ -641,6 +697,13 @@
      {
       "path": "%FLATPAK%/org.duckstation.DuckStation/data/duckstation/memcards",
       "installed_if": "%FLATPAK%/org.duckstation.DuckStation"
+     },
+     {
+      "find": "memcards",
+      "near": [
+       "shared_card_1.mcd"
+      ],
+      "unverified": true
      }
     ],
     "android": [
@@ -690,6 +753,12 @@
      {
       "path": "%DOCUMENTS%/PCSX2/memcards",
       "installed_if": "%DOCUMENTS%/PCSX2"
+     },
+     {
+      "find": "memcards",
+      "near": [
+       "Mcd001.ps2"
+      ]
      }
     ],
     "linux": [
@@ -705,6 +774,12 @@
      {
       "path": "%FLATPAK%/net.pcsx2.PCSX2/config/PCSX2/memcards",
       "installed_if": "%FLATPAK%/net.pcsx2.PCSX2"
+     },
+     {
+      "find": "memcards",
+      "near": [
+       "Mcd001.ps2"
+      ]
      }
     ],
     "android": [
@@ -719,13 +794,20 @@
      {
       "path": "%SDCARD%/Android/data/*sx2*/files/memcards",
       "unverified": true
+     },
+     {
+      "find": "memcards",
+      "near": [
+       "Mcd001.ps2"
+      ]
      }
     ]
    },
    "meta": {
     "reader": "card",
     "system": "ps2"
-   }
+   },
+   "notes": "On Android, ARMSX2/NetherSX2/AetherSX2 memory cards are the same .ps2 format and are found by their folder (memcards with Mcd001.ps2) wherever the app keeps them."
   },
   {
    "id": "ps3",
@@ -743,6 +825,9 @@
      {
       "path": "%APPDATA%/rpcs3/dev_hdd0/home/00000001/savedata",
       "unverified": true
+     },
+     {
+      "find": "dev_hdd0/home/00000001/savedata"
      }
     ],
     "linux": [
@@ -753,9 +838,16 @@
      {
       "path": "%FLATPAK%/net.rpcs3.RPCS3/config/rpcs3/dev_hdd0/home/00000001/savedata",
       "installed_if": "%FLATPAK%/net.rpcs3.RPCS3"
+     },
+     {
+      "find": "dev_hdd0/home/00000001/savedata"
      }
     ],
-    "android": []
+    "android": [
+     {
+      "find": "dev_hdd0/home/00000001/savedata"
+     }
+    ]
    },
    "meta": {
     "reader": "sfo",
@@ -816,6 +908,9 @@
      {
       "path": "%DOCUMENTS%/PPSSPP/PSP/SAVEDATA",
       "installed_if": "%DOCUMENTS%/PPSSPP"
+     },
+     {
+      "find": "PSP/SAVEDATA"
      }
     ],
     "linux": [
@@ -826,6 +921,9 @@
      {
       "path": "%FLATPAK%/org.ppsspp.PPSSPP/config/ppsspp/PSP/SAVEDATA",
       "installed_if": "%FLATPAK%/org.ppsspp.PPSSPP"
+     },
+     {
+      "find": "PSP/SAVEDATA"
      }
     ],
     "android": [
@@ -861,15 +959,25 @@
      {
       "path": "%APPDATA%/Vita3K/Vita3K/ux0/user/00/savedata",
       "installed_if": "%APPDATA%/Vita3K"
+     },
+     {
+      "find": "ux0/user/00/savedata"
      }
     ],
     "linux": [
      {
       "path": "%XDG_DATA%/Vita3K/Vita3K/ux0/user/00/savedata",
       "installed_if": "%XDG_DATA%/Vita3K"
+     },
+     {
+      "find": "ux0/user/00/savedata"
      }
     ],
-    "android": []
+    "android": [
+     {
+      "find": "ux0/user/00/savedata"
+     }
+    ]
    },
    "meta": {
     "reader": "dirs",
@@ -1472,6 +1580,247 @@
      "switch"
     ]
    }
+  },
+  {
+   "id": "switch-ryujinx",
+   "name": "Nintendo Switch (Ryujinx, Ryubing)",
+   "kind": "system",
+   "source": "Ryujinx's data layout (bis/user/save, save index in bis/system/save/8000000000000000); paths not yet confirmed on a real install",
+   "notes": "Ryujinx keeps saves in its own layout (numbered folders plus a save index), different from the yuzu-style forks, so it syncs with other Ryujinx installs only.",
+   "ignore": [
+    "!/user/save",
+    "!/system/save/8000000000000000",
+    "*"
+   ],
+   "platforms": {
+    "windows": [
+     {
+      "exe": [
+       "ryujinx.exe"
+      ],
+      "installed_if": "portable",
+      "save": "portable/bis",
+      "unverified": true
+     },
+     {
+      "path": "%APPDATA%/Ryujinx/bis",
+      "installed_if": "%APPDATA%/Ryujinx/bis/user/save/*/*",
+      "unverified": true
+     }
+    ],
+    "linux": [
+     {
+      "path": "%XDG_CONFIG%/Ryujinx/bis",
+      "installed_if": "%XDG_CONFIG%/Ryujinx/bis/user/save/*/*",
+      "unverified": true
+     },
+     {
+      "path": "%FLATPAK%/org.ryujinx.Ryujinx/config/Ryujinx/bis",
+      "unverified": true,
+      "installed_if": "%FLATPAK%/org.ryujinx.Ryujinx/config/Ryujinx/bis/user/save/*/*"
+     }
+    ],
+    "android": [
+     {
+      "path": "%SDCARD%/Android/data/org.ryujinx.android/files/bis",
+      "unverified": true,
+      "installed_if": "%SDCARD%/Android/data/org.ryujinx.android/files/bis/user/save/*/*"
+     }
+    ]
+   },
+   "meta": {
+    "system": "switch"
+   }
+  },
+  {
+   "id": "dreamcast-flycast",
+   "name": "Dreamcast (Flycast)",
+   "kind": "system",
+   "source": "Flycast keeps VMU files (vmu_save_*.bin) in its data folder; paths not yet confirmed on a real install",
+   "ignore": [
+    "!/vmu_save_*.bin",
+    "*"
+   ],
+   "platforms": {
+    "windows": [
+     {
+      "exe": [
+       "flycast.exe"
+      ],
+      "save": "data",
+      "unverified": true
+     }
+    ],
+    "linux": [
+     {
+      "path": "%XDG_DATA%/flycast",
+      "unverified": true
+     },
+     {
+      "path": "%FLATPAK%/org.flycast.Flycast/data/flycast",
+      "unverified": true
+     }
+    ],
+    "android": [
+     {
+      "find": "Flycast/data",
+      "unverified": true
+     }
+    ]
+   },
+   "meta": {
+    "reader": "files",
+    "system": "dc"
+   }
+  },
+  {
+   "id": "dreamcast-redream",
+   "name": "Dreamcast (Redream)",
+   "kind": "system",
+   "source": "Redream keeps saves in a saves folder (Android: io.recompiled.redream/files/saves); desktop path not yet confirmed",
+   "platforms": {
+    "windows": [
+     {
+      "exe": [
+       "redream.exe"
+      ],
+      "save": "saves",
+      "unverified": true
+     }
+    ],
+    "linux": [
+     {
+      "exe": [
+       "redream"
+      ],
+      "save": "saves",
+      "unverified": true
+     }
+    ],
+    "android": [
+     {
+      "path": "%SDCARD%/Android/data/io.recompiled.redream/files/saves",
+      "unverified": true
+     }
+    ]
+   },
+   "meta": {
+    "reader": "files",
+    "system": "dc"
+   }
+  },
+  {
+   "id": "mednafen",
+   "name": "Mednafen (Saturn, PlayStation, PC Engine, Game Boy and more)",
+   "kind": "system",
+   "source": "Mednafen keeps battery saves in the sav folder of its base directory (the program's folder on Windows, ~/.mednafen on Linux)",
+   "platforms": {
+    "windows": [
+     {
+      "exe": [
+       "mednafen.exe"
+      ],
+      "save": "sav"
+     }
+    ],
+    "linux": [
+     {
+      "path": "~/.mednafen/sav",
+      "installed_if": "~/.mednafen"
+     }
+    ],
+    "android": []
+   },
+   "meta": {
+    "reader": "files"
+   }
+  },
+  {
+   "id": "saturn-yabasanshiro",
+   "name": "Saturn (Yaba Sanshiro)",
+   "kind": "system",
+   "source": "Yaba Sanshiro keeps backup memory in its yabasanshiro folder; path not yet confirmed on a real install",
+   "platforms": {
+    "windows": [],
+    "linux": [],
+    "android": [
+     {
+      "find": "yabasanshiro/backup",
+      "unverified": true
+     }
+    ]
+   },
+   "meta": {
+    "reader": "files",
+    "system": "saturn"
+   }
+  },
+  {
+   "id": "mame",
+   "name": "Arcade (MAME)",
+   "kind": "system",
+   "source": "MAME's nvram_directory defaults to nvram beside the program (~/.mame/nvram on Linux)",
+   "platforms": {
+    "windows": [
+     {
+      "exe": [
+       "mame.exe",
+       "mame64.exe"
+      ],
+      "save": "nvram"
+     }
+    ],
+    "linux": [
+     {
+      "path": "~/.mame/nvram",
+      "installed_if": "~/.mame"
+     }
+    ],
+    "android": []
+   },
+   "meta": {
+    "reader": "files",
+    "system": "arcade"
+   }
+  },
+  {
+   "id": "sm64coopdx",
+   "name": "Super Mario 64 (sm64coopdx)",
+   "kind": "game",
+   "source": "the project's source code: sm64_save_file.bin, 512 bytes in cartridge order (save_file.c byte-swaps), in the SDL pref folder sm64coopdx (older builds: sm64ex-coop); US ROM only",
+   "ignore": [
+    "!/sm64_save_file.bin",
+    "*"
+   ],
+   "platforms": {
+    "windows": [
+     {
+      "path": "%APPDATA%/sm64coopdx",
+      "installed_if": "%APPDATA%/sm64coopdx"
+     },
+     {
+      "path": "%APPDATA%/sm64ex-coop",
+      "installed_if": "%APPDATA%/sm64ex-coop"
+     }
+    ],
+    "linux": [
+     {
+      "path": "%XDG_DATA%/sm64coopdx",
+      "installed_if": "%XDG_DATA%/sm64coopdx"
+     },
+     {
+      "path": "%XDG_DATA%/sm64ex-coop",
+      "installed_if": "%XDG_DATA%/sm64ex-coop"
+     }
+    ],
+    "android": []
+   },
+   "meta": {
+    "reader": "port",
+    "system": "n64",
+    "game": "Super Mario 64",
+    "region": "us"
+   }
   }
  ],
  "families": [
@@ -1504,7 +1853,18 @@
     "mariokart64recompiled": "Mario Kart 64",
     "starfox64recompiled": "Star Fox 64",
     "papermario64recompiled": "Paper Mario",
-    "sm64recompiled": "Super Mario 64"
+    "sm64recompiled": "Super Mario 64",
+    "dk64recompiled": "Donkey Kong 64",
+    "perfectdarkrecompiled": "Perfect Dark",
+    "goldeneyerecompiled": "GoldenEye 007",
+    "turok2recompiled": "Turok 2: Seeds of Evil",
+    "blastcorpsrecompiled": "Blast Corps",
+    "bomberman64recompiled": "Bomberman 64",
+    "harvestmoon64recompiled": "Harvest Moon 64",
+    "quest64recompiled": "Quest 64",
+    "snowboardkids2recompiled": "Snowboard Kids 2",
+    "marioparty64recompiled": "Mario Party",
+    "chameleontwistrecompiled": "Chameleon Twist"
    },
    "meta": {
     "reader": "port",

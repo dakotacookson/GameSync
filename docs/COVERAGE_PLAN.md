@@ -1,5 +1,24 @@
 # Coverage plan: emulators, recompilations and ports to support
 
+## Done in v0.3.42
+
+- Android: apps whose saves are in a private `Android/data` folder Android won't open are shown as *Locked by
+  Android* with guidance (the app lists installed apps for this). Shape rules for ARMSX2/NetherSX2 memory
+  cards, Android PS3 emulators (RPCS3 layout), Vita3K and Cemu.
+- All-in-one setups: Batocera, RetroBat, RetroDECK and EmuDeck save folders are searched by shape; links are
+  followed to the real folder, and two entries reaching one real folder sync it once.
+- Switch: yuzu-style forks are found by their save layout under any folder name; Ryujinx/Ryubing added (only
+  when it has real saves).
+- New systems: Flycast (VMU files only, never the BIOS), Redream, Mednafen, Yaba Sanshiro, MAME.
+- Ports: sm64coopdx (cartridge order, linked through the Mario 64 converter, US), more N64 recompilation names.
+- Linking: battery saves of the same game and region under two ROM names, two RetroArch cores, or RetroArch and a
+  standalone emulator are kept in step (same file type and size only).
+
+Still open: Shizuku access to `Android/data`, a Starship converter (its 16-bit fields are stored in PC order),
+Marathon Recompiled ↔ Xenia (title ID to confirm), xemu (saves live inside one disk image), the Ludusavi PC-game
+manifest, and confirming the paths marked unverified on real installs.
+
+
 Status at v0.3.41 (December 2026). This plan comes from an audit of the catalog and code, plus a survey of
 what is current on Windows, Linux (including the Steam Deck) and Android. Items marked **verify** come from
 secondary sources and need a real install or the project's own source before they go in the catalog as

@@ -166,6 +166,13 @@ def _shared_with(folder, device_id):
     return any(d.get("deviceID") == device_id for d in folder.get("devices", []))
 
 
+LOCKED_NOTE = ("This app is installed, but Android keeps its saves in its private folder "
+               "(Android/data/{pkg}), which other apps cannot open on Android 11 and newer. If the app "
+               "has a setting for its data or storage folder, choose one in your normal storage (for "
+               "example a folder named after the app) and GameSync will find it there. Some handhelds "
+               "allow this folder anyway; then it is found without changes.")
+
+
 def resolve_entries(ctx, entries, families):
     """Detect explicit entries, add family-generated ones, apply household overrides.
 
@@ -183,6 +190,18 @@ def resolve_entries(ctx, entries, families):
         if outer:
             detected[i] = (e, {"state": "absent", "path": None, "via": None, "alternates": [],
                                "future": [], "inside": outer["name"]})
+    # Two entries reaching the same real folder (a shortcut such as EmuDeck's Emulation/saves/*
+    # and the real path): only the first syncs it.
+    first = {}
+    for i, (e, d) in enumerate(detected):
+        if not d.get("path"):
+            continue
+        key = paths.canonical(d["path"])
+        if key in first:
+            detected[i] = (e, {"state": "absent", "path": None, "via": None, "alternates": [],
+                               "future": [], "inside": first[key]})
+        else:
+            first[key] = e["name"]
     # Apps that store a system's saves in the same layout share one NAS folder (one set of saves).
     # When the main app (e.g. a Switch emulator) is on this device it syncs that folder and the
     # others share with it game by game (links); when it is not, the other app syncs it directly.
@@ -364,6 +383,11 @@ def _plan_entry(ctx, e, det):
     res["alternates"] = res_alts
     if e["id"] in ctx.skip:
         res["status"] = "skipped on this device"
+        return res
+
+    if det["state"] == "absent" and det.get("locked"):
+        res["status"] = "locked by Android"
+        notes.append(LOCKED_NOTE.format(pkg=det["locked"]))
         return res
 
     if det["state"] == "absent":

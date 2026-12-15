@@ -15,7 +15,7 @@ household-specific is discovered at runtime or stored in the user's own settings
 |---|---|
 | `gamesync/paths.py` | OS detection, path tokens (`%APPDATA%`, `%XDG_DATA%`, `%SDCARD%`…), UTC time helpers, FAT/exFAT detection |
 | `gamesync/builtin_catalog.json` | Built-in emulator/port entries and families. Each entry: `platforms` rules per OS, `ignore`, `meta` (save reader + system + game) |
-| `gamesync/detect.py` | Rule engine: finds save folders, scans drives for portable installs, expands families |
+| `gamesync/detect.py` | Rule engine: finds save folders, scans drives for portable installs, expands families. `find` rules recognise a folder by its shape: on Android across storage, on desktop inside all-in-one setups' save folders (`DISTRO_ROOTS`). Followed links resolve to the real folder; installed Android apps whose `Android/data` can't be read are reported as locked |
 | `gamesync/catalog.py` | Loads built-in + custom entries + `site.json` overrides from the synced catalog folder |
 | `gamesync/syncthing.py` | Syncthing REST client and local-instance discovery |
 | `gamesync/engine.py` | Plan (what to change) and Applier (does it): adoption, server folders, join with "newest wins" |

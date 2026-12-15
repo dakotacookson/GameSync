@@ -47,6 +47,7 @@ public class GameSyncService extends Service {
         running = true;
         if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
         final String dataDir = getFilesDir().getAbsolutePath();
+        writeInstalledPackages(dataDir);
         // The built-in Syncthing (runs under this app, with its file access); "" when absent.
         java.io.File st = new java.io.File(getApplicationInfo().nativeLibraryDir, "libsyncthing.so");
         final String syncthingBin = st.exists() ? st.getAbsolutePath() : "";
@@ -61,6 +62,25 @@ public class GameSyncService extends Service {
         }, "gamesync-engine");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** Installed apps, one package name per line, so GameSync can tell an app that is not installed
+     *  from one whose saves Android keeps private (Android/data is closed to other apps since 11). */
+    private void writeInstalledPackages(String dataDir) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (android.content.pm.ApplicationInfo ai : getPackageManager().getInstalledApplications(0)) {
+                sb.append(ai.packageName).append('
+');
+            }
+            java.io.File tmp = new java.io.File(dataDir, "android_packages.txt.tmp");
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                out.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            tmp.renameTo(new java.io.File(dataDir, "android_packages.txt"));
+        } catch (Exception e) {
+            Log.w("GameSync", "could not list installed apps", e);
+        }
     }
 
     @Override
