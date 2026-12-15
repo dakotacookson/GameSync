@@ -370,9 +370,12 @@ def _drive():
                         todo = [fid for fid in driven if drive.signature(folders[fid]) != last.get(fid)]
                     if not todo:
                         break
-                    drive.window(local, todo, core.log)
+                    snaps = drive.window(local, todo, core.log,
+                                         sig=lambda fid: drive.signature(folders[fid]))
                     STATE.drive["last_window"] = time.time()
-                    last.update({fid: drive.signature(folders[fid]) for fid in todo})
+                    # A folder whose devices were not all reachable keeps its old snapshot,
+                    # so it is tried again.
+                    last.update(snaps)
                     _run_links()                  # convert what just arrived, still paused
                 if check:
                     next_check = time.time() + max(60, int(s.get("sync_check_s", 900)))

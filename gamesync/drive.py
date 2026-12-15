@@ -91,9 +91,14 @@ def _in_step(local, fid, f):
     return True
 
 
-def window(local, fids, log=None):
-    """Let Syncthing upload and download these folders, then pause them again."""
-    opened = {}
+def window(local, fids, log=None, sig=None):
+    """Let Syncthing upload and download these folders, then pause them again.
+
+    A save made or deleted while the window is open would otherwise be missed (Syncthing does
+    not watch by itself): just before closing, each folder is scanned once more. sig(fid), if
+    given, is taken right before that last scan and returned as {fid: signature}, so anything
+    changed after it is still seen as a change next time."""
+    opened, snaps = {}, {}
     try:
         for fid in fids:
             f = _set_paused(local, fid, False)
@@ -110,9 +115,19 @@ def window(local, fids, log=None):
         if waiting and log:
             log(f"[sync] Not every device was reachable for {', '.join(sorted(waiting))}; "
                 "the rest moves in a later window")
+        last_look = [fid for fid in opened if fid not in waiting]
+        for fid in last_look:
+            if sig:
+                snaps[fid] = sig(fid)
+            local.scan(fid)                       # changes made during the window
+        end = time.time() + 60
+        while last_look and time.time() < end:
+            time.sleep(1)
+            last_look = [fid for fid in last_look if not _in_step(local, fid, opened[fid])]
     finally:
         for fid in opened:
             try:
                 _set_paused(local, fid, True)
             except SyncthingError:
                 pass
+    return snaps

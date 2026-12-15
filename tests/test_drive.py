@@ -61,8 +61,18 @@ class Drive(unittest.TestCase):
         st = FakeST([{"id": "a", "type": "sendreceive", "paused": True, "devices": [{"deviceID": "S"}]},
                      {"id": "b", "type": "sendreceive", "paused": True, "devices": []}])
         drive.window(st, ["a", "b"])
-        self.assertEqual(sorted(st.scanned), ["a", "b"])
+        self.assertEqual(sorted(set(st.scanned)), ["a", "b"])
         self.assertTrue(st.folder("a")["paused"] and st.folder("b")["paused"])
+
+    def test_a_change_during_the_window_is_not_lost(self):
+        st = FakeST([{"id": "a", "type": "sendreceive", "paused": True}])
+        files = {"v": 1}
+        orig = st.db_status
+        st.db_status = lambda fid: (files.update(v=2), orig(fid))[1]   # a delete mid-window
+        snaps = drive.window(st, ["a"], sig=lambda fid: files["v"])
+        self.assertEqual(st.scanned, ["a", "a"])             # looked again before closing
+        self.assertEqual(snaps, {"a": 2})
+        self.assertTrue(st.f["a"]["paused"])
 
     def test_window_closes_even_when_a_device_is_offline(self):
         st = FakeST([{"id": "a", "type": "sendreceive", "paused": True, "devices": [{"deviceID": "S"}]}])
