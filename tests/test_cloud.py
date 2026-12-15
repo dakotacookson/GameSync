@@ -118,3 +118,28 @@ class Junk(unittest.TestCase):
         self.assertEqual(n, 1)
         local.set_ignores.assert_called_once_with("f1", engine.JUNK)
         server.set_ignores.assert_not_called()
+
+
+class Preferred(unittest.TestCase):
+    def test_a_preferred_folder_wins_even_when_empty(self):
+        from gamesync import detect
+        tmp = tempfile.mkdtemp()
+        old, new = os.path.join(tmp, "data", "saves"), os.path.join(tmp, "Switch")
+        os.makedirs(os.path.join(old, "0100F2C0115B6000"))
+        with open(os.path.join(old, "0100F2C0115B6000", "s.sav"), "w") as fh:
+            fh.write("x")
+        entry = {"platforms": {"android": [{"path": new, "prefer": True}, {"path": old}]}}
+        self.assertEqual(detect.detect_entry(entry, None, osn="android")["path"], old)     # not made yet
+        os.makedirs(os.path.join(new, "0100F2C0115B6000"))
+        got = detect.detect_entry(entry, None, osn="android")
+        self.assertEqual(got["path"], new)
+        self.assertEqual([a["path"] for a in got["alternates"]], [old])
+
+
+class PausedHealth(unittest.TestCase):
+    def test_a_paused_folder_is_not_unknown(self):
+        st = mock.Mock()
+        st.db_status.return_value = {"state": "idle", "needTotalItems": 0}
+        st._req.side_effect = SyncthingError("GET /rest/folder/errors -> 404 b'folder is paused\n'")
+        h = engine.folder_health(st, "f1")
+        self.assertEqual((h["state"], h["problem"]), ("idle", None))

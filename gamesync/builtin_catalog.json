@@ -1533,7 +1533,7 @@
    "name": "Switch games (Peanuts Native)",
    "kind": "system",
    "source": "checked on a real install (Android: AYN Thor)",
-   "notes": "Peanuts runs Switch games natively, with the same save layout as the Switch emulators: one set of Switch saves on the NAS for every app.",
+   "notes": "Peanuts runs Switch games natively, with the same save layout as the Switch emulators: one set of Switch saves on the NAS for every app. Android does not let other apps write into the folders Peanuts creates in Android/data, so point Peanuts' save folder at a Switch folder in internal storage (one folder per game, named by title ID, e.g. Switch/0100F2C0115B6000): SaveFerry uses that folder first.",
    "ignore": [
     "*.lock",
     "*.work",
@@ -1545,6 +1545,11 @@
     "windows": [],
     "linux": [],
     "android": [
+     {
+      "path": "%SDCARD%/Switch",
+      "installed_if": "%SDCARD%/Android/data/dev.nxnative.android.peanuts",
+      "prefer": true
+     },
      {
       "path": "%SDCARD%/Android/data/dev.nxnative.android.peanuts/files/saves",
       "installed_if": "%SDCARD%/Android/data/dev.nxnative.android.peanuts/files"
@@ -1558,7 +1563,8 @@
      "switch"
     ],
     "same_saves_as": "switch"
-   }
+   },
+   "alt_units": "children"
   },
   {
    "id": "triforce",

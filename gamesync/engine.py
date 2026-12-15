@@ -583,9 +583,14 @@ def folder_health(st, fid):
     """What this Syncthing says about one folder: state, error text, items still to sync."""
     try:
         ds = st.db_status(fid)
-        errs = st._req("GET", "/rest/folder/errors", params={"folder": fid}).get("errors") or []
     except SyncthingError as ex:
         return {"state": "unknown", "problem": None, "need": 0, "errors": [], "detail": str(ex)}
+    try:
+        errs = st._req("GET", "/rest/folder/errors", params={"folder": fid}).get("errors") or []
+    except SyncthingError as ex:
+        if "paused" not in str(ex):
+            return {"state": "unknown", "problem": None, "need": 0, "errors": [], "detail": str(ex)}
+        errs = []                                # paused between sync windows: nothing failing now
     detail = ds.get("error") or ds.get("invalid") or ""
     # A file written while Syncthing was reading it is read again on the next pass by itself
     # (SaveFerry's catalog merge at start-up can do this): not a problem to show anyone.

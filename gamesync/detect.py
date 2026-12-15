@@ -496,6 +496,7 @@ def detect_entry(entry, exe_index, osn=None):
                 continue
             seen.add(key)
             c["exists"] = os.path.isdir(c["path"])
+            c["prefer"] = bool(rule.get("prefer"))
             c["newest"], c["future"] = paths.newest_mtime(c["path"]) if c["exists"] else (0.0, [])
             cands.append(c)
 
@@ -512,8 +513,9 @@ def detect_entry(entry, exe_index, osn=None):
         return {"state": "absent", "path": None, "via": None, "alternates": [], "future": []}
 
     pool = existing or cands
-    # Prefer the folder with the most recent real save activity.
-    best = max(pool, key=lambda c: c["newest"])
+    # A folder the user set up for the app (rule "prefer") wins while it exists; otherwise the
+    # folder with the most recent real save activity.
+    best = max(pool, key=lambda c: (c.get("prefer") and c["exists"], c["newest"]))
     if os.path.islink(best["path"].rstrip("\\/")):
         # A shortcut to the real save folder (EmuDeck's Emulation/saves/*): sync the real folder,
         # so the same saves can never be synced twice through two paths.
