@@ -99,5 +99,13 @@ class Drive(unittest.TestCase):
             shutil.rmtree(d)
 
 
+class ServerIgnores(unittest.TestCase):
+    def test_rules_are_added_never_removed_and_star_stays_last(self):
+        from gamesync.engine import server_ignores
+        self.assertEqual(server_ignores([], ["!/default.sav", "*"]), ["!/default.sav", "*"])
+        self.assertIsNone(server_ignores(["sync.ffs_db", "x"], ["sync.ffs_db"]))
+        self.assertEqual(server_ignores(["!/default.sav", "*"], ["logs"]), ["!/default.sav", "logs", "*"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -36,6 +36,20 @@ def _ignore_lines(entry):
     return list(entry.get("ignore") or [])
 
 
+def server_ignores(have, want):
+    """The ignore rules a server folder needs: this device's rules added to whatever is there.
+    Without them the server lists files no device takes (a game install or config that lives
+    next to the saves on the NAS), so devices never count as in step. Rules are only added, never
+    removed, since several apps (with their own rules) can share one server folder. Returns None
+    when nothing is missing."""
+    missing = [ln for ln in want if ln not in have]
+    if not missing:
+        return None
+    # Keep a catch-all '*' last, so rules like '!/default.sav' before it still apply.
+    rest = [ln for ln in list(have) + missing if ln != "*"]
+    return rest + (["*"] if "*" in have or "*" in want else [])
+
+
 def _ts():
     return dt.datetime.now().strftime("%Y%m%d-%H%M%S")
 
@@ -392,6 +406,15 @@ def _plan_entry(ctx, e, det):
         if (srv.get("versioning") or {}).get("type") in (None, "", "none"):
             actions.append({"kind": "server_versioning",
                             "text": f"Turn on file versioning on the server ({VERSIONING_DAYS} days)"})
+        want = _ignore_lines(e)
+        if want:
+            try:
+                lines = server_ignores(ctx.server.get_ignores(fid), want)
+            except SyncthingError:
+                lines = None
+            if lines:
+                actions.append({"kind": "server_ignores", "lines": lines,
+                                "text": "Set the same ignore rules on the server: " + ", ".join(want)})
 
     # Old local folders that point at this save folder, or a folder inside or around it,
     # under another ID. Overlapping Syncthing folders fight over the same files.
@@ -497,7 +520,12 @@ class Applier:
                   "devices": [{"deviceID": ctx.server_id}, {"deviceID": ctx.local_id}]})
         ctx.server.put_folder(f)
         ctx.server_folders[e["folder_id"]] = f
+        if _ignore_lines(e):
+            ctx.server.set_ignores(e["folder_id"], server_ignores([], _ignore_lines(e)))
         res["server_was_empty"] = True
+
+    def _server_ignores(self, e, res, a):
+        self.ctx.server.set_ignores(e["folder_id"], a["lines"])
 
     def _server_share(self, e, res, a):
         ctx = self.ctx
