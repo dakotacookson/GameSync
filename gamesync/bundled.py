@@ -142,8 +142,8 @@ def _command(exe, b):
     return [exe, "serve", "--home", home(), "--gui-address", f"127.0.0.1:{b['port']}",
             "--debug-gui-assets-dir", no_page_dir(),
             "--gui-apikey", b["api_key"], "--no-browser", "--no-restart", "--no-upgrade",
-            "--no-console", "--log-file", os.path.join(home(), "syncthing.log"),
-            "--log-max-size", str(5 * 1024 * 1024), "--log-max-old-files", "2"]
+            "--log-file", os.path.join(home(), "syncthing.log"),
+            "--log-max-size", str(5 * 1024 * 1024), "--log-max-old-files", "2"] +         (["--no-console"] if os.name == "nt" else [])     # a Windows-only option
 
 
 def _env():
@@ -163,7 +163,7 @@ def _env():
 def _launch(exe, b):
     global _proc
     extra = _hidden() if os.name == "nt" else {"start_new_session": True}   # one group to end
-    with open(os.path.join(home(), "syncthing-output.log"), "ab") as out:
+    with open(os.path.join(home(), "syncthing-output.log"), "wb") as out:   # this run only
         _proc = subprocess.Popen(_command(exe, b), stdin=subprocess.DEVNULL, stdout=out,
                                  stderr=subprocess.STDOUT, env=_env(), **extra)
     return _proc

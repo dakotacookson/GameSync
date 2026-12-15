@@ -99,6 +99,7 @@ class Bundled(unittest.TestCase):
             self.assertIn("has no web page", fh.read())
         self.assertIn("127.0.0.1:8385", cmd)                 # never on the network
         self.assertIn("--no-upgrade", cmd)
+        self.assertEqual("--no-console" in cmd, os.name == "nt")   # Linux/Android reject it
 
     def test_a_busy_port_is_skipped(self):
         with socket.socket() as busy:
