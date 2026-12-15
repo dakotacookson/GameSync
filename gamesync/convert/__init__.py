@@ -101,8 +101,14 @@ def check(fmt, data):
 
 
 def equal(fmt, a, b):
+    """Same save. For one slot inside a bigger file (an N64 save holding three Ocarina files and
+    a controller pak), only that slot counts: the rest may differ between copies."""
     f = _fmt(fmt)
-    return f["equal"](a, b) if f.get("equal") else a == b
+    if f.get("equal"):
+        return f["equal"](a, b)
+    if "|" in fmt:
+        return f["to_raw"](a) == f["to_raw"](b)
+    return a == b
 
 
 def is_blank(fmt, data):

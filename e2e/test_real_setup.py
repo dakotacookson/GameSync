@@ -184,8 +184,11 @@ class RealSetup(unittest.TestCase):
                     continue                      # still joining
                 self.assertEqual((f["watcher"], f["rescan_s"]), (False, 0),
                                  f"{d.name}: Syncthing still scans {fid} on its own")
+            # Idle devices open a window only for a change or the safety check (sync_check_s).
+            check = int(s["settings"].get("sync_check_s", 900))
             last = d.state()["drive"].get("last_window", 0)
-            self.assertGreater(last, time.time() - 600, f"{d.name}: no sync window in 10 minutes")
+            self.assertGreater(last, time.time() - check - 180,
+                               f"{d.name}: no sync window within the safety-check interval")
 
     def test_3_probe_travels_every_way_and_is_removed(self):
         fid, ents = self.shared_folder()

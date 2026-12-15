@@ -61,6 +61,14 @@ class Ocarina(unittest.TestCase):
         self.assertEqual(len(base["equips"]["buttonItems"]), 8)
         self.assertEqual(back["sections"]["sohStats"]["data"]["playTimer"], 123)
 
+    def test_one_slot_counts_not_the_rest_of_the_file(self):
+        chip = oot_chip(3, 99)
+        a = n64._srm("sram")["from_raw"](chip)
+        b = bytearray(a)
+        b[0x800:0x804] = b"PAK!"                  # a different controller pak, same Ocarina save
+        self.assertTrue(convert.equal("retroarch-n64:sram|oot.us:1", a, bytes(b)))
+        self.assertFalse(convert.equal("retroarch-n64:sram", a, bytes(b)))
+
     def test_damaged_slot_is_refused(self):
         chip = bytearray(oot_chip(3, 99))
         chip[0x20 + 0x30] ^= 0xFF                 # break the main copy

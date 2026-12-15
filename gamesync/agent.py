@@ -316,7 +316,9 @@ def _listen_server():
                 if not fid or fid not in STATE.folder_entries or fid == cleanup.CATALOG_ID:
                     continue
                 c = server.completion(fid, my_id) or {}
-                if c.get("completion", 100) < 100:          # the server holds a save we lack
+                # The server holds a save we lack - or cannot tell, because our folder is paused
+                # between windows (then it reports 100%): collect either way.
+                if c.get("completion", 100) < 100 or c.get("remoteState", "valid") != "valid":
                     STATE.collect_now.add(fid)
         except Exception:                                    # server offline: the timer covers it
             since = 0
