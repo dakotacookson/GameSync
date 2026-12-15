@@ -462,6 +462,9 @@ def _tls():
     h = bundled.instance_for_hub(st.load()).home()
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(os.path.join(h, "https-cert.pem"), os.path.join(h, "https-key.pem"))
+    # Windows' own TLS (browsers and tools on Windows) drops TLS 1.3 connections when the server
+    # sends session tickets right after the handshake, as Python does by default. Not needed here.
+    ctx.num_tickets = 0
     return ctx
 
 
