@@ -1,5 +1,6 @@
 """Save folders inside cloud-sync folders are never synced; joins stop early on write errors."""
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -143,3 +144,34 @@ class PausedHealth(unittest.TestCase):
         st._req.side_effect = SyncthingError("GET /rest/folder/errors -> 404 b'folder is paused\n'")
         h = engine.folder_health(st, "f1")
         self.assertEqual((h["state"], h["problem"]), ("idle", None))
+
+
+class OneCopy(unittest.TestCase):
+    def test_a_second_copy_cannot_take_the_port(self):
+        from gamesync import agent
+        import http.server
+        a = agent._Server(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler)
+        try:
+            with self.assertRaises(OSError):
+                agent._Server(("127.0.0.1", a.server_address[1]), http.server.BaseHTTPRequestHandler)
+        finally:
+            a.server_close()
+
+
+class ArchiveClash(unittest.TestCase):
+    def test_a_folder_archived_twice_in_one_second_gets_two_copies(self):
+        from gamesync import links
+        tmp = tempfile.mkdtemp()
+        os.environ["GAMESYNC_DATA"] = os.path.join(tmp, "data")
+        try:
+            src = os.path.join(tmp, "0100152000022000")
+            os.makedirs(src)
+            with open(os.path.join(src, "userdata.dat"), "w") as fh:
+                fh.write("x")
+            lk, m = {"id": "alt-test"}, {"entry": "switch~1"}
+            a, b = links._archive(src, lk, m), links._archive(src, lk, m)
+            self.assertNotEqual(a, b)
+            self.assertTrue(os.path.isfile(os.path.join(b, "userdata.dat")))
+        finally:
+            os.environ.pop("GAMESYNC_DATA", None)
+            shutil.rmtree(tmp, ignore_errors=True)

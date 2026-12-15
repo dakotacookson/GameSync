@@ -252,16 +252,22 @@ def _put(p, m, data, t):
 def _archive(p, lk, m):
     arch = os.path.join(paths.data_dir(), "linked", lk["id"], time.strftime("%Y%m%d-%H%M%S"), m["entry"])
     os.makedirs(arch, exist_ok=True)
-    dst, n = os.path.join(arch, os.path.basename(p)), 1
-    while os.path.exists(dst):                   # two copies with one name (RetroArch core folders)
+    n = 1
+    while True:
+        dst = os.path.join(arch, os.path.basename(p) if n == 1 else f"{n}-{os.path.basename(p)}")
         n += 1
-        dst = os.path.join(arch, f"{n}-{os.path.basename(p)}")
-    if os.path.isdir(p):
-        shutil.copytree(p, dst)
-    else:
-        shutil.copy2(p, dst)
-        if _sha(_read(dst)) != _sha(_read(p)):
-            raise OSError("the archive copy did not read back the same; nothing was replaced")
+        if os.path.exists(dst):                  # two copies with one name (RetroArch core folders)
+            continue
+        if not os.path.isdir(p):
+            break
+        try:
+            shutil.copytree(p, dst)              # a name taken meanwhile (same second) -> the next one
+            return dst
+        except FileExistsError:
+            continue
+    shutil.copy2(p, dst)
+    if _sha(_read(dst)) != _sha(_read(p)):
+        raise OSError("the archive copy did not read back the same; nothing was replaced")
     return dst
 
 

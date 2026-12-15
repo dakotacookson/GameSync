@@ -401,8 +401,11 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except (ConnectionError, ssl.SSLError, socket.timeout):
+            self.close_connection = True         # the browser went away mid-reply: nothing to do
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)

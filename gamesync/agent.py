@@ -7,6 +7,7 @@ another site cannot send it), so other websites cannot drive the app.
 import http.server
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -1042,6 +1043,19 @@ def _already_running(port):
         return False
 
 
+class _Server(http.server.ThreadingHTTPServer):
+    """One SaveFerry per device: the port is held exclusively. (Python turns on SO_REUSEADDR,
+    which on Windows lets a second copy bind the same port; two copies started a second apart
+    then both ran.)"""
+    daemon_threads = True
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def main(open_window_now=True):
     s = st.load()
     port = int(s.get("ui_port", 8765))
@@ -1049,10 +1063,14 @@ def main(open_window_now=True):
         if open_window_now:
             open_window(port)
         return
+    try:
+        srv = _Server(("127.0.0.1", port), Handler)  # taken first: a copy started alongside stops here
+    except OSError:
+        if open_window_now:
+            open_window(port)
+        return
     import atexit
     atexit.register(bundled.stop_all)                # the built-in Syncthing(s) end with us
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    srv.daemon_threads = True
     threading.Thread(target=_loop, daemon=True).start()
     core.log(f"SaveFerry {VERSION} started on this device ({s.get('device_name')})")
     if paths.os_name() == "windows":
