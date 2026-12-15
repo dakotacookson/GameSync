@@ -57,7 +57,8 @@ def connect(s=None):
                 local = find_local(s.get("local_config") or None)
             except SyncthingError as ex:
                 existing_error = ex
-    mode = bundled.resolve_mode(s, local is not None)
+    hub_mode = bool(s.get("hub", {}).get("enabled"))
+    mode = "builtin" if hub_mode else bundled.resolve_mode(s, local is not None)
     if mode == "existing":
         if local is None:
             raise existing_error or SyncthingError("No running Syncthing found on this device.")
@@ -68,11 +69,13 @@ def connect(s=None):
             _wait_ready(local)
             bundled.first_start_settings(local)
             bundled.configured = True
-    if s.get("syncthing_resolved") != mode and s.get("syncthing_mode", "auto") == "auto":
+    if not hub_mode and s.get("syncthing_resolved") != mode and s.get("syncthing_mode", "auto") == "auto":
         s["syncthing_resolved"] = mode
         settings_mod.update(syncthing_resolved=mode)
     server = None
     srv = s.get("server", {})
+    if hub_mode:
+        return local, None, s                         # the hub is everyone's server, not a device
     if srv.get("url") and srv.get("api_key"):
         server = Syncthing(srv["url"], srv["api_key"], name="server")
     return local, server, s
@@ -97,7 +100,8 @@ def share_server_connection(p, s):
     server knows, so a new phone or handheld can connect without typing the server's key."""
     ctx = p["ctx"]
     path = os.path.join(catalog.catalog_dir(), catalog.SERVER_FILE)
-    if not s.get("share_server"):
+    if not s.get("share_server") or s.get("server", {}).get("hub"):
+        # (a hub gives each device its own key through its approval queue: never shared)
         if os.path.exists(path):
             os.remove(path)
             log("Stopped sharing the server connection with your other devices")

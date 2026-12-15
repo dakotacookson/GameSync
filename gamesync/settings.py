@@ -22,6 +22,10 @@ DEFAULTS = {
     # Which Syncthing this device uses: "auto" (a separate one if there is one, else the
     # built-in one), "builtin" or "existing" (SyncTrayzor, a normal install, Syncthing-Fork).
     "syncthing_mode": "auto",
+    # Hub mode (Windows/Linux): this machine keeps every device's saves in storage_root and
+    # devices join it through an approval queue (see hub.py).
+    "hub": {"enabled": False, "storage_root": "", "name": ""},
+    "hub_auto_join": True,           # with no server set, find a hub on the home network and ask to join
     "steamgriddb_key": "",           # optional: better box art from SteamGridDB
     "auto_apply": False,         # False = show the plan and wait for "Apply"
     "interval_s": 300,           # how often the background agent rescans

@@ -305,6 +305,10 @@ details.adv summary{cursor:pointer;font-weight:600;color:var(--muted)}
   <!-- SETTINGS -->
   <section class="view" id="view-settings">
     <div class="head"><div class="grow"><h1>Settings</h1><p id="setSub"></p></div></div>
+    <div class="card" id="hubCard">
+      <h2>Hub</h2><p class="sub" id="hubSub">A hub is a computer at home that keeps every device's saves. Devices on your home network find it by themselves and join once approved.</p>
+      <div id="hubBody"></div>
+    </div>
     <div class="card">
       <h2>Sync server</h2><p class="sub">The always-on Syncthing that keeps the copy of every save on your NAS.</p>
       <div class="two">
@@ -842,6 +846,7 @@ function renderSettings(full) {
   $("#sStart").checked = !!S.autostart;
   $("#btnStartMenu").textContent = S.startmenu ? "Added ✓" : "Add shortcut";
   $("#winCard").style.display = S.os === "windows" ? "" : "none";
+  if (full || !settingsLoaded) renderHub();
   if (!full && settingsLoaded) return;
   settingsLoaded = true;
   $("#sUrl").value = s.server.url || ""; $("#sKey").value = ""; $("#sKey").placeholder = s.server.api_key === "set" ? "Saved (leave empty to keep)" : "Paste the server's API key";
@@ -862,6 +867,37 @@ function renderRoots() {
   const roots = S.settings.library_roots || [];
   $("#rootsList").innerHTML = roots.length ? roots.map((r, i) => `<div class="sugg"><span style="color:var(--accent2)">${ICON.folder}</span><div class="grow mono">${esc(r)}</div><button class="btn small ghost" onclick="removeRoot(${i})">Remove</button></div>`).join("") : `<div class="faint">No extra folders.</div>`;
 }
+function renderHub() {
+  const h = S.hub || {}, el = $("#hubBody"); if (!el) return;
+  const t = ts => new Date(ts * 1000).toLocaleTimeString([], {timeStyle: "short"});
+  const queue = q => (q || []).length ? q.map(r => `<div class="sugg"><div class="grow"><b>${esc(r.name)}</b> <span class="faint">from ${esc(r.ip)} · asked ${t(r.time)}</span></div><button class="btn small primary" onclick="hubAct('approve','${esc(r.id)}')">Approve</button><button class="btn small ghost" onclick="hubAct('deny','${esc(r.id)}')">Turn down</button></div>`).join("") : `<div class="faint">Nobody is waiting to join.</div>`;
+  const members = m => (m || []).map(r => `<div class="sugg"><div class="grow">${esc(r.name)} <span class="faint">${esc(r.ip || "")} · approved by ${esc(r.approved_by || "")}</span></div>${h.role === "hub" ? `<button class="btn small ghost" onclick="hubAct('remove','${esc(r.id)}')">Remove</button>` : ""}</div>`).join("");
+  const openBtn = open => open ? `<span class="muted">Open joining until ${t(open)}</span> <button class="btn small" onclick="hubAct('open',null,0)">Close</button>` : `<button class="btn small" onclick="hubAct('open',null,10)">Let everyone join for 10 minutes</button>`;
+  if (h.role === "hub") {
+    el.innerHTML = `<div class="hint">This computer is the hub. Saves are kept in <span class="mono">${esc(h.storage_root || "")}</span>.</div>
+      <h3 style="margin:14px 0 6px">Waiting to join</h3>${queue(h.queue)}<div class="row" style="margin-top:8px">${openBtn(h.open_until)}</div>
+      <h3 style="margin:14px 0 6px">Joined devices</h3>${members(h.members) || `<div class="faint">None yet.</div>`}
+      <div class="row" style="margin-top:14px"><button class="btn small ghost" onclick="hubSetup(false)">Stop being the hub</button></div>`;
+    return;
+  }
+  if (h.joined) {
+    el.innerHTML = `<div class="hint">Connected to the hub <b>${esc(h.joined)}</b>.</div><h3 style="margin:14px 0 6px">Waiting to join</h3><div id="hubQueue" class="faint">Loading…</div>`;
+    api("/api/hub", {action: "queue"}).then(q => { $("#hubQueue").outerHTML = `<div>${queue(q.queue)}<div class="row" style="margin-top:8px">${openBtn(q.open_until)}</div></div>`; }).catch(e => { $("#hubQueue").textContent = e.message; });
+    return;
+  }
+  const j = h.join;
+  const found = (h.found || []).map(x => `<div class="sugg"><div class="grow"><b>${esc(x.name)}</b> <span class="faint">${esc(x.host)}</span></div><button class="btn small primary" onclick="hubJoin('${esc(x.host)}',${+x.port})">Ask to join</button></div>`).join("");
+  el.innerHTML = (j ? `<div class="hint">${j.status === "denied" ? "The hub turned this device down." : `Asked to join <b>${esc(j.hub_name)}</b> (${esc(j.host)}). Approve it on the hub (<span class="mono">gamesync hub</span>) or in GameSync on a device that already joined.`} <button class="btn small ghost" onclick="hubAct('cancel')">Cancel</button></div>` : "") +
+    `<div class="row" style="margin-top:10px"><button class="btn" onclick="hubFind()">Look for a hub</button><input class="t" id="hubHost" placeholder="or the hub's address" style="width:200px"><button class="btn" onclick="hubJoin($('#hubHost').value)">Ask to join</button></div><div id="hubFound">${found}</div>` +
+    (S.os !== "android" ? `<details style="margin-top:14px"><summary>Make this computer the hub</summary><div class="row" style="margin-top:8px"><input class="t mono" id="hubRoot" placeholder="Folder to keep everyone's saves in" style="flex:1"><button class="btn small" onclick="pickHubRoot()">Choose…</button><button class="btn primary small" onclick="hubSetup(true)">Become the hub</button></div><div class="hint">GameSync then runs as the hub on this computer instead of syncing its own games.</div></details>` : "");
+}
+async function hubAct(action, id, minutes) {
+  try { const b = {action}; if (id) b.id = id; if (minutes !== undefined) b.minutes = minutes; await api("/api/hub", b); toast("Done", "ok"); S = await api("/api/state"); renderHub(); } catch (e) { toast(e.message, "err"); }
+}
+async function hubFind() { toast("Looking on your home network…"); const r = await api("/api/hub", {action: "find"}); S.hub.found = r.found; renderHub(); if (!r.found.length) toast("No hub found", "err"); }
+async function hubJoin(host, port) { if (!host) return; try { await api("/api/hub", {action: "join", host, port}); toast("Asked to join; waiting for approval", "ok"); S = await api("/api/state"); renderHub(); } catch (e) { toast(e.message, "err"); } }
+async function pickHubRoot() { const r = await api("/api/pick-folder", {}); if (r.path) $("#hubRoot").value = r.path; }
+async function hubSetup(on) { try { await api("/api/hub", {action: "setup", enabled: on, storage_root: on ? $("#hubRoot").value : ""}); toast(on ? "This computer is now the hub. Restart GameSync to start it." : "Hub turned off. Restart GameSync.", "ok"); } catch (e) { toast(e.message, "err"); } }
 async function saveSetting(obj, msg) { await api("/api/settings", obj); S.settings = (await api("/api/state")).settings; if (msg) toast(msg, "ok"); }
 $("#sName").onchange = e => saveSetting({device_name: e.target.value.trim()}, "Saved");
 $("#sAuto").onchange = e => saveSetting({auto_apply: e.target.checked}, e.target.checked ? "Automatic mode on" : "Automatic mode off");

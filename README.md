@@ -63,11 +63,33 @@ single save for both: the newest copy is copied to the others and the replaced c
    - **Linux:** unpack the `.tar.gz` and run `./gamesync run` (opens the app in your browser), or
      `./gamesync run --no-window` on a machine without a screen. `gamesync.service` in the archive starts it
      at boot with systemd (see the comments inside it).
-   - **Android:** install [Syncthing-Fork](https://github.com/Catfriend1/syncthing-android), then the APK.
-     Allow "manage all files" and "run in the background" when asked, and enter Syncthing-Fork's address and
-     API key in Settings → *This device's Syncthing*.
-2. On first start, enter your always-on machine's Syncthing address and API key.
+   - **Android:** install the APK. Allow "manage all files" and "run in the background" when asked.
+2. Set up one always-on computer as the **hub** (below). Every other device finds it on your home network by
+   itself and asks to join; approve it once. (An always-on Syncthing you already run, such as one on a NAS,
+   still works: enter its address and API key in Settings → *Sync server* instead.)
 3. Review what GameSync found and click **Apply**, or turn on *Automatic mode*.
+
+### The hub
+
+The hub is a Windows or Linux computer that stays on and keeps everyone's saves; devices join it through an
+approval queue.
+
+```sh
+gamesync hub setup --storage /path/to/saves    # on a machine with a Syncthing in Docker, --storage is found by itself
+systemctl --user enable --now gamesync         # or: gamesync run --no-window
+loginctl enable-linger "$USER"                 # keep it running when you are logged out
+gamesync hub                                   # see who asks to join; approve or turn them down
+```
+
+On Windows: Settings → *Hub* → *Make this computer the hub*.
+
+- Devices on the home network find the hub by a broadcast (UDP 21089) and ask to join (TCP 8766, HTTPS).
+  Syncthing itself syncs on TCP/UDP 22000. Open these three in the hub's firewall.
+- Approve a device in `gamesync hub` on the hub, or in GameSync on any device that already joined
+  (Settings → *Hub*). `gamesync hub open 10` approves everyone who asks in the next 10 minutes.
+- Each approved device gets its own key. The hub's Syncthing never listens on the network, and its own
+  API key never leaves the hub; `gamesync hub remove ID` shuts one device out without touching the others.
+- `gamesync hub list | approve ID | deny ID | open MIN | remove ID | off` do the same without the screen.
 
 **Already using Syncthing?** Keep it. With *Settings → Syncthing → Automatic* (the default) GameSync uses the
 Syncthing a device already has and starts its built-in one only where there is none. You can force either

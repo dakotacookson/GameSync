@@ -91,6 +91,18 @@ def _overlap(old, new):
     return None
 
 
+def _server_addresses(ctx):
+    """A hub is reached at its own address first (it is on the home network), then found by
+    Syncthing's discovery like any device."""
+    srv = ctx.settings.get("server", {})
+    if srv.get("hub"):
+        import urllib.parse
+        host = urllib.parse.urlsplit(srv.get("url", "")).hostname
+        if host:
+            return [f"tcp://{host}:22000", "dynamic"]
+    return ["dynamic"]
+
+
 def _storage_root(configured, server_folders, server):
     """Where new NAS folders go. Uses the setting if it is a real server path, otherwise
     the common parent of the server's existing folders, otherwise its default folder path."""
@@ -453,7 +465,7 @@ class Applier:
         for a in glob:
             if a["kind"] == "local_add_server":
                 ctx.local.put_device({"deviceID": ctx.server_id, "name": "GameSyncServer",
-                                      "addresses": ["dynamic"], "compression": "metadata",
+                                      "addresses": _server_addresses(ctx), "compression": "metadata",
                                       "autoAcceptFolders": False})
                 self.log(f"Added the server to this device")
             elif a["kind"] == "server_add_device":

@@ -5,6 +5,8 @@
   plan                 show what would change (read-only)
   apply [--only a,b]   make the changes (asks first unless --yes)
   run                  start the background agent and its window
+  hub [setup --storage DIR | off | list | approve ID | deny ID | open MIN | remove ID]
+                       make this machine the hub, and approve devices that ask to join
 """
 import argparse
 import sys
@@ -82,6 +84,11 @@ def cmd_run(a):
     agent.main(open_window_now=not a.no_window)
 
 
+def cmd_hub(a):
+    from . import hub
+    hub.cli(a)
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -97,8 +104,14 @@ def main(argv=None):
     sub.add_parser("plan")
     p = sub.add_parser("apply"); p.add_argument("--only"); p.add_argument("--yes", action="store_true")
     p = sub.add_parser("run"); p.add_argument("--no-window", action="store_true")
+    p = sub.add_parser("hub", help="be the hub; approve devices")
+    p.add_argument("action", nargs="?", choices=["setup", "off", "list", "approve", "deny", "open", "remove"])
+    p.add_argument("arg", nargs="?")
+    p.add_argument("--storage"); p.add_argument("--name")
+    p.add_argument("--container-path", default="/storage")
     a = ap.parse_args(argv)
-    {"setup": cmd_setup, "scan": cmd_scan, "plan": cmd_plan, "apply": cmd_apply, "run": cmd_run}[a.cmd](a)
+    {"setup": cmd_setup, "scan": cmd_scan, "plan": cmd_plan, "apply": cmd_apply, "run": cmd_run,
+     "hub": cmd_hub}[a.cmd](a)
 
 
 if __name__ == "__main__":

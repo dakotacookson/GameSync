@@ -15,7 +15,7 @@ import traceback
 import urllib.request
 import webbrowser
 
-from . import bundled, catalog, cleanup, conflicts, core, detect, drive, links, meta, paths, settings as st, suggest
+from . import bundled, catalog, cleanup, conflicts, core, detect, drive, hub, links, meta, paths, settings as st, suggest
 from .syncthing import Syncthing, SyncthingError, Unreachable
 
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
@@ -46,6 +46,7 @@ class State:
         self.window_open = False         # a sync window is open (no setup job may start)
         self.drive = {"folders": {}, "last_window": 0}   # shown in /api/state
         self.collect_now = set()         # folders the server holds new saves for
+        self.hubs_found = []             # hubs seen on the home network (device side)
         self.entries = {}                # entry id -> catalog entry
         self.next_links = 0.0
         self.bootstrap = None
@@ -386,7 +387,62 @@ def _drive():
             time.sleep(15)
 
 
+def _hub_loop():
+    """This machine is the hub: keep its Syncthing running with safe settings for every save
+    folder, and answer devices on the home network (hub.py). It has no games of its own."""
+    while True:
+        try:
+            local = core.connect()[0]
+            hub.serve(core.log)
+            STATE.error = None
+            drive.make_safe(local, {f["id"] for f in local.folders()})
+            STATE.summary = {"connected": True, "entries": [], "global": [], "hub": True,
+                             "local_url": local.url, "storage_root": st.load()["hub"].get("storage_root")}
+        except Exception as ex:
+            STATE.error = str(ex)
+            traceback.print_exc()
+        time.sleep(30)
+
+
+def _find_hub():
+    """A device with no server: look for a hub on the home network and ask to join it (it then
+    waits for approval). Checks a waiting request instead, when there is one."""
+    last_look = 0.0
+    while True:
+        time.sleep(10)
+        try:
+            s = st.load()
+            if s.get("hub", {}).get("enabled"):
+                return
+            if hub.join_state():
+                if hub.poll_join(core.log) == "approved":
+                    STATE.next_scan = 0
+                continue
+            if (s["server"].get("url") and s["server"].get("api_key")) or not s.get("hub_auto_join", True):
+                continue
+            if time.time() - last_look < 60:
+                continue
+            last_look = time.time()
+            hubs = hub.find_hubs()
+            STATE.hubs_found = hubs
+            if len(hubs) == 1:                    # one hub at home: ask it (the user approves)
+                try:
+                    my_id = core.connect(s)[0].my_id()
+                except Exception:
+                    my_id = ""
+                h = hubs[0]
+                hub.start_join(h["host"], h["port"], s.get("device_name"), my_id)
+                core.log(f"[hub] Found the hub {h['name']} ({h['host']}) and asked to join; "
+                         "approve this device on the hub or in GameSync on a device that already joined")
+        except Exception as ex:
+            core.log(f"[hub] {ex}")
+            time.sleep(50)
+
+
 def _loop():
+    if st.load().get("hub", {}).get("enabled"):
+        return _hub_loop()
+    threading.Thread(target=_find_hub, daemon=True).start()
     threading.Thread(target=_drive, daemon=True).start()
     threading.Thread(target=_listen_server, daemon=True).start()
     while True:
@@ -564,6 +620,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "/api/library/refresh": self.api_library_refresh, "/api/meta/search": self.api_meta_search,
             "/api/meta/fix": self.api_meta_fix, "/api/meta/reset": self.api_meta_reset,
             "/api/link": self.api_link, "/api/unlink": self.api_unlink,
+            "/api/hub": self.api_hub,
         }
         fn = routes.get(path)
         if not fn:
@@ -595,9 +652,62 @@ class Handler(http.server.BaseHTTPRequestHandler):
                           else s.get("syncthing_resolved"),
                           "builtin_running": bundled.is_up(), "builtin_version": bundled.VERSION,
                           "builtin_available": bool(bundled.binary())},
+            "hub": self._hub_state(s),
             "bootstrap": STATE.bootstrap, "waiting": STATE.waiting,
             "local_missing": bool(STATE.error and "No running Syncthing" in STATE.error),
         }
+
+    def _hub_state(self, s):
+        if s.get("hub", {}).get("enabled"):
+            return dict(hub.public_state(), role="hub", storage_root=s["hub"].get("storage_root"))
+        srv = s.get("server") or {}
+        return {"role": "device", "joined": srv.get("hub_name") if srv.get("hub") else None,
+                "join": hub.join_state(), "found": STATE.hubs_found}
+
+    def api_hub(self, b):
+        """Hub actions. On the hub they act directly; on an approved device they go to the hub."""
+        s = st.load()
+        act = b.get("action")
+        if act == "find":
+            STATE.hubs_found = hub.find_hubs()
+            return {"found": STATE.hubs_found}
+        if act == "join":
+            my_id = ""
+            try:
+                my_id = core.connect(s)[0].my_id()
+            except Exception:
+                pass
+            return {"join": hub.start_join(b["host"].strip(), b.get("port"), s.get("device_name"), my_id)}
+        if act == "cancel":
+            hub.cancel_join()
+            return {"ok": True}
+        if act == "setup":                        # become the hub (Windows/Linux)
+            if paths.os_name() == "android":
+                raise ValueError("an Android device cannot be the hub")
+            root = (b.get("storage_root") or "").strip()
+            if b.get("enabled", True) and not (root and os.path.isdir(root)):
+                raise ValueError("choose an existing folder for the hub to keep saves in")
+            st.update(hub=dict(s.get("hub") or {}, enabled=bool(b.get("enabled", True)), storage_root=root),
+                      syncthing_mode="builtin")
+            return {"ok": True, "restart": True}
+        names = {"approve": "/hub/approve", "deny": "/hub/deny", "open": "/hub/open",
+                 "remove": "/hub/remove", "queue": None}
+        if act not in names:
+            raise ValueError("unknown hub action")
+        if s.get("hub", {}).get("enabled"):
+            if act == "approve":
+                core.log(f"[hub] Approved {hub.approve(b['id'], by=s.get('device_name') or 'the hub')}")
+            elif act == "deny":
+                core.log(f"[hub] Turned down {hub.deny(b['id'])}")
+            elif act == "open":
+                hub.open_for(b.get("minutes", 10))
+                core.log(f"[hub] Joining open for {b.get('minutes', 10)} minutes")
+            elif act == "remove":
+                hub.remove_member(b["id"])
+            return hub.public_state()
+        if act == "queue":
+            return hub.member_call(s, "/hub/queue")
+        return hub.member_call(s, names[act], {k: v for k, v in b.items() if k != "action"})
 
     def _cover(self):
         import urllib.parse as up
