@@ -301,7 +301,7 @@ def _listen_server():
     """Instant collecting: the server's folders are never paused, so the server hears the moment
     any device uploads a save. When the server has something this device lacks, the folder goes
     on the collect list and the drive thread opens a window for it straight away."""
-    since, my_id = 0, None
+    since, my_id, started = 0, None, None
     while True:
         try:
             local, server, _s = core.connect()
@@ -309,6 +309,9 @@ def _listen_server():
                 time.sleep(60)
                 continue
             my_id = my_id or local.my_id()
+            st_ = server._req("GET", "/rest/system/status").get("startTime")
+            if st_ != started:                    # the server restarted: its events count from 1 again
+                started, since = st_, 0
             drive.make_safe(server, set(STATE.folder_entries) | {cleanup.CATALOG_ID})
             drive.make_safe(local, {cleanup.CATALOG_ID})
             for ev in server.events(since, ("LocalIndexUpdated", "RemoteIndexUpdated"), timeout=60):
