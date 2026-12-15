@@ -32,6 +32,12 @@ class FakeST:
     def completion(self, fid, device):
         return {"completion": 100}
 
+    def remote_need(self, fid, device):            # (only asked when completion < 100)
+        return [{"name": "our.sav"}]
+
+    def file_info(self, fid, name):
+        return {"local": {"version": [1]}, "global": {"version": [1]}}
+
 
 class Drive(unittest.TestCase):
     def test_take_control_pauses_and_stops_syncthing_scanning(self):
@@ -97,6 +103,27 @@ class Drive(unittest.TestCase):
             self.assertNotEqual(drive.signature(d), a)
         finally:
             shutil.rmtree(d)
+
+
+class InStep(unittest.TestCase):
+    def st(self, need, files):
+        st = FakeST([{"id": "a", "type": "sendreceive", "paused": False, "devices": [{"deviceID": "HUB"}]}])
+        st.completion = lambda fid, d: {"completion": 90, "remoteState": "valid"}
+        st.remote_need = lambda fid, d: [{"name": n} for n in need]
+        st.file_info = lambda fid, n: files[n]
+        return st
+
+    def test_waits_for_a_save_this_device_is_sending(self):
+        v = [{"id": "X", "value": 3}]
+        st = self.st(["save.srm"], {"save.srm": {"local": {"version": v}, "global": {"version": v}}})
+        self.assertFalse(drive._in_step(st, "a", st.folder("a")))
+
+    def test_does_not_wait_for_files_it_cannot_send(self):
+        st = self.st(["game.exe", "config.json", "old.sav"], {
+            "game.exe": {"local": {}, "global": {"version": [1]}},                 # never had it
+            "config.json": {"local": {"version": [1], "ignored": True}, "global": {"version": [1]}},
+            "old.sav": {"local": {"version": [1]}, "global": {"version": [2]}}})   # someone newer
+        self.assertTrue(drive._in_step(st, "a", st.folder("a")))
 
 
 class ServerIgnores(unittest.TestCase):

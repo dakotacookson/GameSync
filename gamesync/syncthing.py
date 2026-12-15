@@ -179,6 +179,12 @@ class Syncthing:
         walk(self._req("GET", "/rest/db/browse", params=params) or [], "")
         return out
 
+    def remote_need(self, fid, device, perpage=50):
+        """Files `device` still lacks in this folder, as this device sees it (first page)."""
+        r = self._req("GET", "/rest/db/remoteneed", params={"folder": fid, "device": device,
+                                                            "page": 1, "perpage": perpage}) or {}
+        return r.get("files") or []
+
     def file_info(self, fid, name):
         return self._req("GET", "/rest/db/file", params={"folder": fid, "file": name})
 

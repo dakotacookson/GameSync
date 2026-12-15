@@ -87,8 +87,30 @@ def _in_step(local, fid, f):
         except SyncthingError:
             continue
         if c and c.get("remoteState", "valid") == "valid" and c.get("completion", 100) < 100:
-            return False
+            if _we_hold_any(local, fid, d["deviceID"]):
+                return False
     return True
+
+
+def _we_hold_any(local, fid, device):
+    """Does `device` still lack a file that this device has, in the version everyone should
+    have? Files only some other device ever had, or that this device ignores, are not ours to
+    send: waiting for them would hold every window open until it times out."""
+    try:
+        need = local.remote_need(fid, device)
+    except SyncthingError:
+        return True
+    for item in need:
+        try:
+            info = local.file_info(fid, item["name"])
+        except SyncthingError:
+            continue                              # not in our index at all
+        mine, glob = info.get("local") or {}, info.get("global") or {}
+        if not mine or mine.get("ignored") or mine.get("invalid") or mine.get("localFlags"):
+            continue
+        if mine.get("version") == glob.get("version"):
+            return True                           # ours to send; still on its way
+    return False
 
 
 def window(local, fids, log=None, sig=None):
