@@ -15,9 +15,11 @@ import time
 import urllib.request
 
 from . import paths
-from . import _version
 
-RELEASES = getattr(_version, "RELEASES", None)     # stamped in by the release build
+try:
+    from ._version import RELEASES                 # stamped in by the release build
+except ImportError:                                # a source checkout: no self-update
+    RELEASES = None
 VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
 MIN_SIZE = 5 * 1024 * 1024                         # a real SaveFerry.exe is far larger
 
