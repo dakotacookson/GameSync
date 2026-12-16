@@ -177,58 +177,44 @@ class ArchiveClash(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-@unittest.skipUnless(os.name == "nt", "the restart helper is a Windows cmd script")
-class RestartHelper(unittest.TestCase):
-    def _run(self, script_text, tmp):
-        import subprocess
-        script = os.path.join(tmp, "restart.cmd")
-        with open(script, "w") as fh:
-            fh.write(script_text)
-        subprocess.Popen(["cmd.exe", "/c", script], creationflags=0x00000008 | 0x00000200 | 0x08000000,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return script
-
-    def test_waits_for_the_old_copy_then_starts_the_app_with_its_arguments(self):
+class Handover(unittest.TestCase):
+    def test_a_new_copy_waits_for_the_old_one_to_exit(self):
         import subprocess
         import time as _t
         from gamesync import selfupdate
-        tmp = tempfile.mkdtemp()
-        try:
-            mark = os.path.join(tmp, "started.txt")
-            busy = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(4)"])
-            t0 = _t.time()
-            script = self._run(selfupdate.helper_script(
-                busy.pid, sys.executable, None, ["-c", f"open(r'{mark}','w').write('ok')"]), tmp)
-            while not os.path.exists(mark) and _t.time() - t0 < 40:
-                _t.sleep(0.5)
-            busy.wait()
-            self.assertTrue(os.path.exists(mark))
-            self.assertGreaterEqual(_t.time() - t0, 3)              # waited for the old one
-            _t.sleep(1)
-            self.assertFalse(os.path.exists(script))                 # cleans up after itself
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+        busy = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(3)"])
+        t0 = _t.time()
+        with mock.patch.dict(os.environ, {selfupdate.ENV_PID: str(busy.pid)}):
+            self.assertTrue(selfupdate.on_start(["run"]))
+            self.assertNotIn(selfupdate.ENV_PID, os.environ)
+        self.assertGreaterEqual(_t.time() - t0, 2)
+        self.assertIsNotNone(busy.poll())
 
-    def test_puts_the_new_program_in_place(self):
-        import time as _t
+    def test_a_download_puts_itself_in_place_and_starts_it(self):
         from gamesync import selfupdate
         tmp = tempfile.mkdtemp()
         try:
-            sysdir = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
-            exe, new = os.path.join(tmp, "app.exe"), os.path.join(tmp, "app.exe.new")
-            shutil.copy(os.path.join(sysdir, "whoami.exe"), exe)
-            shutil.copy(os.path.join(sysdir, "hostname.exe"), new)
-            with open(new, "rb") as fh:
-                want = fh.read()
-            self._run(selfupdate.helper_script(999999, exe, new, []), tmp)   # nothing to wait for
-            t0 = _t.time()
-            while os.path.exists(new) and _t.time() - t0 < 30:
-                _t.sleep(0.5)
+            exe, new = os.path.join(tmp, "SaveFerry.exe"), os.path.join(tmp, "SaveFerry.exe.new")
+            with open(exe, "wb") as fh:
+                fh.write(b"old")
+            with open(new, "wb") as fh:
+                fh.write(b"new")
+            env = {selfupdate.ENV_PID: "999999", selfupdate.ENV_REPLACE: exe}
+            with mock.patch.dict(os.environ, env), mock.patch.object(sys, "executable", new),                     mock.patch.object(selfupdate, "spawn") as sp:
+                self.assertFalse(selfupdate.on_start(["run", "--no-window"]))
             with open(exe, "rb") as fh:
-                self.assertEqual(fh.read(), want)
+                self.assertEqual(fh.read(), b"new")
+            sp.assert_called_once_with(exe, ["run", "--no-window"], {})
         finally:
-            _t.sleep(1)
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_a_started_copy_is_not_tied_to_this_one(self):
+        from gamesync import selfupdate
+        with mock.patch.object(selfupdate.subprocess, "Popen") as po:
+            selfupdate.spawn("x.exe", ["run"], {selfupdate.ENV_PID: "5", "_MEIPASS2": "C:/t"})
+        env = po.call_args.kwargs["env"]
+        self.assertEqual((env[selfupdate.ENV_PID], env["PYINSTALLER_RESET_ENVIRONMENT"]), ("5", "1"))
+        self.assertNotIn("_MEIPASS2", env)
 
     def test_refuses_odd_versions_and_small_downloads(self):
         from gamesync import selfupdate
