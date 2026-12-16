@@ -46,6 +46,7 @@ jobs:
         shell: bash
         run: |
           echo "VERSION = \"$VERSION\"" > gamesync/_version.py
+          echo "RELEASES = \"https://github.com/${{ github.repository }}/releases\"" >> gamesync/_version.py
           python tools/fetch_syncthing.py windows-amd64 build/syncthing
           python -m pip install --upgrade pyinstaller
           python -m PyInstaller --noconfirm --onefile --windowed --name SaveFerry --icon assets/saveferry.ico \
@@ -85,6 +86,7 @@ jobs:
       - name: Build saveferry for Linux
         run: |
           echo "VERSION = \"$VERSION\"" > gamesync/_version.py
+          echo "RELEASES = \"https://github.com/${{ github.repository }}/releases\"" >> gamesync/_version.py
           python tools/fetch_syncthing.py ${{ matrix.syncthing }} build/syncthing
           python -m pip install --upgrade pyinstaller
           python -m PyInstaller --noconfirm --onefile --name saveferry \
@@ -144,6 +146,7 @@ jobs:
           GAMESYNC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "VERSION = \"$VERSION\"" > gamesync/_version.py
+          echo "RELEASES = \"https://github.com/${{ github.repository }}/releases\"" >> gamesync/_version.py
           python tools/fetch_syncthing.py android android/app/src/main/jniLibs
           gradle -p android assembleRelease --no-daemon \
             -PversionName="$VERSION" -PversionCode="${{ github.run_number }}"

@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 import webbrowser
 
-from . import bundled, catalog, cleanup, conflicts, core, detect, drive, engine, hub, links, meta, paths, settings as st, suggest
+from . import bundled, catalog, cleanup, conflicts, core, detect, drive, engine, hub, links, meta, paths, selfupdate, settings as st, suggest
 from .syncthing import Syncthing, SyncthingError, Unreachable
 
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
@@ -691,6 +691,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "/api/meta/fix": self.api_meta_fix, "/api/meta/reset": self.api_meta_reset,
             "/api/link": self.api_link, "/api/unlink": self.api_unlink,
             "/api/hub": self.api_hub,
+            "/api/update": self.api_update, "/api/restart": self.api_restart,
         }
         fn = routes.get(path)
         if not fn:
@@ -1040,6 +1041,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif os.path.exists(lnk):
             os.remove(lnk)
         return {"ok": True, "enabled": os.path.exists(lnk)}
+
+    def api_update(self, b):
+        """{"version": "0.3.64"}: download that SaveFerry and restart into it (Windows app)."""
+        selfupdate.update(str(b.get("version") or "").strip(), core.log)
+        return {"started": True}
+
+    def api_restart(self, b):
+        selfupdate.restart(core.log)
+        return {"started": True}
 
     def api_startmenu(self, b):
         _shortcut(_startmenu_lnk(), "run", "SaveFerry")

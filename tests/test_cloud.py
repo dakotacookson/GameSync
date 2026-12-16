@@ -175,3 +175,71 @@ class ArchiveClash(unittest.TestCase):
         finally:
             os.environ.pop("GAMESYNC_DATA", None)
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+@unittest.skipUnless(os.name == "nt", "the restart helper is a Windows cmd script")
+class RestartHelper(unittest.TestCase):
+    def _run(self, script_text, tmp):
+        import subprocess
+        script = os.path.join(tmp, "restart.cmd")
+        with open(script, "w") as fh:
+            fh.write(script_text)
+        subprocess.Popen(["cmd.exe", "/c", script], creationflags=0x00000008 | 0x00000200 | 0x08000000,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return script
+
+    def test_waits_for_the_old_copy_then_starts_the_app_with_its_arguments(self):
+        import subprocess
+        import time as _t
+        from gamesync import selfupdate
+        tmp = tempfile.mkdtemp()
+        try:
+            mark = os.path.join(tmp, "started.txt")
+            busy = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(4)"])
+            t0 = _t.time()
+            script = self._run(selfupdate.helper_script(
+                busy.pid, sys.executable, None, ["-c", f"open(r'{mark}','w').write('ok')"]), tmp)
+            while not os.path.exists(mark) and _t.time() - t0 < 40:
+                _t.sleep(0.5)
+            busy.wait()
+            self.assertTrue(os.path.exists(mark))
+            self.assertGreaterEqual(_t.time() - t0, 3)              # waited for the old one
+            _t.sleep(1)
+            self.assertFalse(os.path.exists(script))                 # cleans up after itself
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_puts_the_new_program_in_place(self):
+        import time as _t
+        from gamesync import selfupdate
+        tmp = tempfile.mkdtemp()
+        try:
+            sysdir = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+            exe, new = os.path.join(tmp, "app.exe"), os.path.join(tmp, "app.exe.new")
+            shutil.copy(os.path.join(sysdir, "whoami.exe"), exe)
+            shutil.copy(os.path.join(sysdir, "hostname.exe"), new)
+            with open(new, "rb") as fh:
+                want = fh.read()
+            self._run(selfupdate.helper_script(999999, exe, new, []), tmp)   # nothing to wait for
+            t0 = _t.time()
+            while os.path.exists(new) and _t.time() - t0 < 30:
+                _t.sleep(0.5)
+            with open(exe, "rb") as fh:
+                self.assertEqual(fh.read(), want)
+        finally:
+            _t.sleep(1)
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_refuses_odd_versions_and_small_downloads(self):
+        from gamesync import selfupdate
+        with self.assertRaises(ValueError):
+            selfupdate.update("latest; del *", lambda m: None)
+        tmp = tempfile.mkdtemp()
+        try:
+            p = os.path.join(tmp, "x.exe")
+            with open(p, "wb") as fh:
+                fh.write(b"MZ" + bytes(100))
+            with self.assertRaises(OSError):
+                selfupdate._check_exe(p)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
