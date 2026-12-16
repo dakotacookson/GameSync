@@ -16,7 +16,7 @@ You never create sync folders, pick save locations, copy folder IDs or remember 
 | Platform | Download | Notes |
 |---|---|---|
 | **Windows** | `SaveFerry-<version>-windows.exe` | One file, Syncthing built in |
-| **Linux** (desktop, Steam Deck, servers) | `SaveFerry-<version>-linux-x86_64.tar.gz` / `-linux-arm64.tar.gz` | Ubuntu 20.04, Debian 11 or newer |
+| **Linux** (desktop, Steam Deck, servers) | `SaveFerry-<version>-linux-x86_64.tar.gz` / `-linux-arm64.tar.gz` | Syncthing built in; Ubuntu 20.04, Debian 11 or newer |
 | **Android** | `SaveFerry-<version>-android.apk` | Syncthing built in |
 
 Get them from [Releases](../../releases).
@@ -41,6 +41,34 @@ on *Automatic mode* so it never asks again.
 
 Every device runs the same scan, with no settings to fill in. It looks four ways, from the cheapest to the
 most thorough:
+
+```mermaid
+flowchart TD
+    start([Scan on this device]) --> known
+    subgraph look [Where saves might be]
+        known[Step 1: Known locations<br/>built-in catalog, per OS]
+        config[Step 2: The app's own settings<br/>e.g. RetroArch savefile_directory]
+        search[Step 3: Search of drives, Steam libraries, programs<br/>xenia.exe, dolphin.exe... and Android storage]
+        patterns["Step 4: Patterns for unknown apps<br/>…Recompiled, …Recomp, .o2r ports, OpenGOAL"]
+        aio[All-in-one setups<br/>Batocera, RetroBat, RetroDECK, EmuDeck]
+        known --> config --> search --> patterns --> aio
+    end
+    aio --> cands{Save folders found?}
+    cands -- none --> locked{Android app with<br/>private Android/data?}
+    locked -- yes --> lockmsg[Locked by Android:<br/>explains how to move it]
+    locked -- no --> absent[Not on this device<br/>or add it once with Add]
+    cands -- one or more --> pick[Pick the folder]
+    subgraph choose [Choosing the right one]
+        pick --> prof[Switch emulators: only profile folders<br/>the emulator lists as users]
+        prof --> pref[A folder you set up for the app<br/>e.g. Peanuts' Switch folder wins]
+        pref --> newest[Otherwise: most recent real save activity]
+        newest --> link[Links are followed to the real folder]
+    end
+    link --> cloud{Inside OneDrive,<br/>Dropbox, iCloud...?}
+    cloud -- yes --> hold[Not synced:<br/>asks you to move it]
+    cloud -- no --> ready([Ready: synced through the hub])
+    link --> pool[Other installs of the same system<br/>joined in its save pool, newest save per game]
+```
 
 1. **Known locations.** A built-in catalog says where each emulator and port keeps its saves on each OS, for
    example `Documents\Xenia\content`, `~/.config/retroarch/saves` or `/storage/emulated/0/RetroArch/saves`. If the
@@ -110,6 +138,50 @@ A path means nothing on another machine: `D:\Games\RetroArch\saves`, `~/.config/
   copies.
 - **Region comes from the file name or the game code.** A US save and a European save are different games
   for syncing purposes and never mix.
+
+The same Switch save on three different people's kinds of setup, all landing in one place:
+
+```mermaid
+flowchart LR
+    subgraph pc [Windows PC, portable Citron on D:]
+        p1["D:\Games\Citron\…\user\save\…<br/>\<b>profile A</b>\0100F2C0115B6000"]
+    end
+    subgraph deck [Steam Deck, Flatpak yuzu fork]
+        d1["~/.var/app/…/nand/user/save/…<br/>/<b>profile B</b>/0100F2C0115B6000"]
+    end
+    subgraph phone [Android handheld, two apps]
+        a1["Citron: Android/data/…/save/…<br/>/<b>profile C</b>/0100F2C0115B6000"]
+        a2["Peanuts Native:<br/>Switch/0100F2C0115B6000"]
+        a1 <-- "same game on one device:<br/>newest copy wins" --> a2
+    end
+    hub[("Hub<br/>Switch saves<br/><b>0100F2C0115B6000</b>/slot_00…")]
+    p1 <-- "folder ID gs-switch" --> hub
+    d1 <-- "folder ID gs-switch" --> hub
+    a1 <-- "folder ID gs-switch" --> hub
+```
+
+Each device works out its own folder: its own drive, user name, install type and its emulator's own user
+profile (read from the emulator's user list, so leftover or empty profiles are never used). Only what is
+*inside* that folder is synced, so the profile ID, the user name and the drive letter never travel. Every
+device compares times in UTC, so a wrong time zone never picks the wrong save.
+
+How a save moves, whoever and wherever you are:
+
+```mermaid
+sequenceDiagram
+    participant G as Game on device A
+    participant A as SaveFerry on A
+    participant H as Hub
+    participant B as SaveFerry on device B
+    participant E as Emulators on B
+    G->>A: writes a save
+    A->>A: waits until the save stops changing,<br/>merges it with A's other emulators of that system
+    A->>H: sends only the changed files
+    H-->>B: "I have something new for you"
+    B->>H: pulls it, stays open until the hub confirms B has everything
+    B->>B: newer than B's copy (UTC)? keep it,<br/>archive the older one (nothing is deleted)
+    B->>E: copies or converts it to each emulator of that system,<br/>checked by checksum before it is written
+```
 
 ## What happens on each device
 
