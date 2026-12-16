@@ -113,14 +113,26 @@ def _we_hold_any(local, fid, device):
     return False
 
 
-def window(local, fids, log=None, sig=None):
+def window(local, fids, log=None, sig=None, server_done=None):
     """Let Syncthing upload and download these folders, then pause them again.
 
     A save made or deleted while the window is open would otherwise be missed (Syncthing does
     not watch by itself): just before closing, each folder is scanned once more. sig(fid), if
     given, is taken right before that last scan and returned as {fid: signature}, so anything
-    changed after it is still seen as a change next time."""
+    changed after it is still seen as a change next time.
+
+    server_done(fid), if given, asks the server whether this device now has everything it
+    holds. Without it a window could close before the server's list of new saves even arrived
+    (our own list then still says nothing is missing), and the save would never be pulled."""
     opened, snaps = {}, {}
+
+    def done(fid):
+        if not _in_step(local, fid, opened[fid]):
+            return False
+        try:
+            return server_done is None or server_done(fid)
+        except Exception:
+            return True                           # the server cannot tell: do not hold the window
     try:
         for fid in fids:
             f = _set_paused(local, fid, False)
@@ -133,7 +145,7 @@ def window(local, fids, log=None, sig=None):
         waiting = set(opened)
         while waiting and time.time() < end:
             time.sleep(2)
-            waiting = {fid for fid in waiting if not _in_step(local, fid, opened[fid])}
+            waiting = {fid for fid in waiting if not done(fid)}
         if waiting and log:
             log(f"[sync] Not every device was reachable for {', '.join(sorted(waiting))}; "
                 "the rest moves in a later window")
@@ -145,7 +157,7 @@ def window(local, fids, log=None, sig=None):
         end = time.time() + 60
         while last_look and time.time() < end:
             time.sleep(1)
-            last_look = [fid for fid in last_look if not _in_step(local, fid, opened[fid])]
+            last_look = [fid for fid in last_look if not done(fid)]
     finally:
         for fid in opened:
             try:

@@ -343,6 +343,16 @@ def _listen_server():
             time.sleep(30)
 
 
+def _server_has_given_us_all(fid):
+    """The server's view: this device holds every save the server has for the folder (and the
+    server sees the folder open). True when there is no server to ask."""
+    local, server, _s = core.connect()
+    if not server:
+        return True
+    c = server.completion(fid, local.my_id()) or {}
+    return c.get("remoteState", "valid") == "valid" and c.get("completion", 100) >= 100
+
+
 def _drive():
     """SaveFerry decides when saves move (see drive.py). It opens a sync window when a save here
     has finished changing, the moment the server holds a save from another device, and every
@@ -389,7 +399,8 @@ def _drive():
                     if not todo:
                         break
                     snaps = drive.window(local, todo, core.log,
-                                         sig=lambda fid: drive.signature(folders[fid]))
+                                         sig=lambda fid: drive.signature(folders[fid]),
+                                         server_done=_server_has_given_us_all)
                     STATE.drive["last_window"] = time.time()
                     # A folder whose devices were not all reachable keeps its old snapshot,
                     # so it is tried again.

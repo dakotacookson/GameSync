@@ -91,6 +91,27 @@ class Drive(unittest.TestCase):
             drive.WINDOW_TIMEOUT_S = old
         self.assertTrue(st.folder("a")["paused"])
 
+    def test_window_waits_until_the_server_says_we_have_everything(self):
+        # Our own list says nothing is missing (the server's list has not arrived yet): the
+        # window must stay open until the server sees this device complete.
+        st = FakeST([{"id": "a", "type": "sendreceive", "paused": True}])
+        asked = []
+
+        def server_done(fid):
+            asked.append(fid)
+            return len(asked) >= 3
+        drive.window(st, ["a"], server_done=server_done)
+        self.assertGreaterEqual(len(asked), 3)
+        self.assertTrue(st.folder("a")["paused"])
+
+    def test_a_server_that_cannot_answer_does_not_hold_the_window(self):
+        st = FakeST([{"id": "a", "type": "sendreceive", "paused": True}])
+
+        def broken(fid):
+            raise OSError("server offline")
+        drive.window(st, ["a"], server_done=broken)
+        self.assertTrue(st.folder("a")["paused"])
+
     def test_signature_sees_changes_but_not_half_written_files(self):
         d = tempfile.mkdtemp(prefix="gs-drive-")
         try:
