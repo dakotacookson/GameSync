@@ -21,6 +21,19 @@ You never create sync folders, pick save locations, copy folder IDs or remember 
 
 Get them from [Releases](../../releases).
 
+### What it looks like
+
+| | |
+|---|---|
+| ![Overview: everything in sync](docs/screenshots/pc-overview.png) | ![Hub: every device online and up to date](docs/screenshots/pc-hub.png) |
+| **Overview** on a Windows PC: everything in sync | **Hub**: every device, how far along it is, saves arriving live |
+| ![Games and systems with the folder found for each](docs/screenshots/pc-games.png) | ![Activity: conflicts resolved, nothing lost](docs/screenshots/pc-activity.png) |
+| **Games & systems**: what was found and where | **Activity**: conflicts resolved, older copies archived |
+| ![The same app on a Windows handheld](docs/screenshots/legion-overview.png) | ![The same app on an Android handheld](docs/screenshots/android-games.png) |
+| The same app on a **Windows handheld** | ...and on an **Android handheld** |
+
+*Device names, user names and addresses in these screenshots are placeholders.*
+
 ---
 
 ## Setup in two steps
@@ -43,31 +56,13 @@ Every device runs the same scan, with no settings to fill in. It looks four ways
 most thorough:
 
 ```mermaid
-flowchart TD
-    start([Scan on this device]) --> known
-    subgraph look [Where saves might be]
-        known[Step 1: Known locations<br/>built-in catalog, per OS]
-        config[Step 2: The app's own settings<br/>e.g. RetroArch savefile_directory]
-        search[Step 3: Search of drives, Steam libraries, programs<br/>xenia.exe, dolphin.exe... and Android storage]
-        patterns["Step 4: Patterns for unknown apps<br/>…Recompiled, …Recomp, .o2r ports, OpenGOAL"]
-        aio[All-in-one setups<br/>Batocera, RetroBat, RetroDECK, EmuDeck]
-        known --> config --> search --> patterns --> aio
-    end
-    aio --> cands{Save folders found?}
-    cands -- none --> locked{Android app with<br/>private Android/data?}
-    locked -- yes --> lockmsg[Locked by Android:<br/>explains how to move it]
-    locked -- no --> absent[Not on this device<br/>or add it once with Add]
-    cands -- one or more --> pick[Pick the folder]
-    subgraph choose [Choosing the right one]
-        pick --> prof[Switch emulators: only profile folders<br/>the emulator lists as users]
-        prof --> pref[A folder you set up for the app<br/>e.g. Peanuts' Switch folder wins]
-        pref --> newest[Otherwise: most recent real save activity]
-        newest --> link[Links are followed to the real folder]
-    end
-    link --> cloud{Inside OneDrive,<br/>Dropbox, iCloud...?}
-    cloud -- yes --> hold[Not synced:<br/>asks you to move it]
-    cloud -- no --> ready([Ready: synced through the hub])
-    link --> pool[Other installs of the same system<br/>joined in its save pool, newest save per game]
+flowchart LR
+    look["Look: known locations, the app's settings,<br/>drive and program search, patterns"] --> found{Found?}
+    found -- no --> none["Locked by Android: explains the fix<br/>or add it once with Add"]
+    found -- yes --> pick["Pick: emulator's own user profile,<br/>then a folder set up for the app,<br/>then the newest save activity"]
+    pick --> cloud{"In OneDrive,<br/>Dropbox, iCloud?"}
+    cloud -- yes --> move[Asks you to move it]
+    cloud -- no --> ok([Synced through the hub])
 ```
 
 1. **Known locations.** A built-in catalog says where each emulator and port keeps its saves on each OS, for
