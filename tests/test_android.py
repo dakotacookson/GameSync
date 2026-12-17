@@ -47,6 +47,7 @@ EXPECT = {
 class AndroidRules(unittest.TestCase):
     def test_handheld_layout(self):
         with tempfile.TemporaryDirectory() as sd:
+            sd = os.path.realpath(sd)          # Windows' short 8.3 temp names resolve to long ones
             for rel, text in TREE.items():
                 p = os.path.join(sd, rel)
                 os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -96,6 +97,7 @@ OTHER_EXPECT = {
 class AndroidOtherLayouts(unittest.TestCase):
     def test_found_by_shape(self):
         with tempfile.TemporaryDirectory() as sd:
+            sd = os.path.realpath(sd)          # Windows' short 8.3 temp names resolve to long ones
             for rel, text in OTHER_TREE.items():
                 p = os.path.join(sd, rel)
                 os.makedirs(os.path.dirname(p), exist_ok=True)
