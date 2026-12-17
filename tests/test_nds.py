@@ -119,7 +119,7 @@ class Pairs(unittest.TestCase):
         self.pair_and_run()
         self.assertEqual(self.get("DQ9 (U).dsv"), save(41, 65536) + footer(65536))        # untouched
         self.assertTrue(any("wrong clock" in line for line in self.log))
-        self.put("DQ9 (U).sav", save(42, 65536), 0)                         # the user saves in melonDS
+        self.put("DQ9 (U).sav", save(42, 65536), 30)                        # the user saves in melonDS
         self.pair_and_run()
         self.assertEqual(self.get("DQ9 (U).dsv"), save(42, 65536) + footer(65536))
         self.assertTrue(os.path.getmtime(dsv) < time.time() + DAY)

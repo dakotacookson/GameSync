@@ -29,7 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import bundled, paths
+from . import bundled, paths, pin as pinning
 
 DISCOVERY_PORT = 21089
 JOIN_PORT = 8766
@@ -37,6 +37,89 @@ ASK = b"GAMESYNC-HUB?"
 APPROVED_KEY_KEPT_S = 3600            # the new device must collect its key within an hour
 BLOCKED = ("/rest/system/shutdown", "/rest/system/restart", "/rest/system/upgrade",
            "/rest/system/reset", "/rest/config/gui", "/rest/system/config")
+
+# What an approved device may change on the hub's Syncthing, through the hub. Anything else is
+# refused: a device sets up its own save folders (inside the hub's storage, shared only with
+# approved devices), its own device entry, ignores and scans - never the hub's other settings.
+WRITE_OK = ("/rest/db/scan", "/rest/db/ignores")
+
+
+def _hub_st():
+    from . import settings as st
+    from .syncthing import Syncthing
+    b, _ = bundled.instance_for_hub(st.load()).credentials()
+    return Syncthing(f"http://127.0.0.1:{b['port']}", b["api_key"], name="the hub")
+
+
+def _inside(path, roots):
+    if not isinstance(path, str) or not path or ".." in path.replace("\\", "/").split("/"):
+        return False
+    p = os.path.normcase(os.path.normpath(path))
+    for r in roots:
+        r = os.path.normcase(os.path.normpath(r))
+        if p == r or p.startswith(r.rstrip("\\/") + os.sep):
+            return True
+    return False
+
+
+def check_proxy(method, path, body, member, hst=None, storage_root=None):
+    """None when an approved device may make this call through the hub; otherwise the reason it
+    may not. May rewrite `body` (a dict or list) in place. Raises nothing."""
+    if any(path.startswith(p) for p in BLOCKED) or path.rstrip("/") == "/rest/config" \
+            or path.startswith("/rest/debug"):
+        return "not allowed through the hub"
+    if method == "GET":
+        return None
+    if method == "POST" and path in WRITE_OK:
+        return None
+    try:
+        hst = hst or _hub_st()
+        d = load()
+        # The hub, approved devices, and devices the hub already knows (a device can't add others).
+        allowed_devices = ({hst.my_id()} | {m.get("device_id") for m in d["members"] if m.get("device_id")}
+                           | {x.get("deviceID") for x in hst.devices()})
+        if path.startswith("/rest/config/folders"):
+            if method == "DELETE":
+                return None                          # stops syncing it; its files stay on the hub
+            roots = [r for r in [storage_root] if r]
+            roots += list({os.path.dirname(os.path.normpath(f.get("path") or "")) for f in hst.folders()
+                           if f.get("path")})
+            for f in body if isinstance(body, list) else [body]:
+                if not isinstance(f, dict):
+                    return "a folder must be described as an object"
+                if "path" in f and not _inside(f["path"], roots):
+                    return "a save folder must be inside the hub's storage folder"
+                for dv in f.get("devices") or []:
+                    if (dv or {}).get("deviceID") not in allowed_devices:
+                        return "a save folder can only be shared with devices approved by the hub"
+            return None
+        if path.startswith("/rest/config/devices") and method in ("PUT", "PATCH", "POST"):
+            own = member.get("device_id")
+            for dv in body if isinstance(body, list) else [body]:
+                if not isinstance(dv, dict):
+                    return "a device must be described as an object"
+                did = dv.get("deviceID") or path.rstrip("/").rsplit("/", 1)[-1]
+                if own and did != own:
+                    return "a device can only describe itself to the hub"
+                if not own:
+                    _bind_device(member["id"], did)
+                dv["introducer"] = False             # never: they would add devices of their own
+                dv["autoAcceptFolders"] = False      # never: folders outside the storage folder
+            return None
+    except Exception as ex:                              # noqa: BLE001 - refused, never passed on
+        return f"the hub could not check this request ({ex})"
+    return "not allowed through the hub"
+
+
+def _bind_device(mid, device_id):
+    """A device that joined before its Syncthing ID was known: the first ID it describes is its own."""
+    with _lock:
+        d = load()
+        for m in d["members"]:
+            if m["id"] == mid and not m.get("device_id"):
+                m["device_id"] = device_id
+        _save(d)
+
 
 _lock = threading.RLock()
 _started = False
@@ -469,8 +552,29 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
                     remove_member(b.get("id"))
                     self.server.log(f"[hub] {m['name']} removed a device")
                 return self._send(200, public_state())
+            if u.path == "/hub/versions" and method == "GET":
+                from . import safety
+                fid = urllib.parse.parse_qs(u.query).get("folder", [""])[0]
+                return self._send(200, {"points": safety.public(safety.syncthing_versions(
+                    _hub_folder_path(fid), source="the hub"))})
+            if u.path == "/hub/restore" and method == "POST":
+                from . import safety
+                b = json.loads(self._body() or b"{}")
+                fid = str(b.get("folder") or "")
+                root = _hub_folder_path(fid)
+                point = next((p for p in safety.syncthing_versions(root, source="the hub")
+                              if p["id"] == b.get("id")), None)
+                if not point:
+                    return self._send(404, {"error": "that copy is no longer kept on the hub"})
+                n = safety.restore("hub-" + fid, root, point)
+                try:
+                    _hub_st().scan(fid)
+                except Exception:                       # noqa: BLE001 - its watcher sees it anyway
+                    pass
+                self.server.log(f"[hub] {m['name']} put back {n} older file(s) in {fid}")
+                return self._send(200, {"restored": n})
             if u.path.startswith("/rest/"):
-                return self._proxy(method, u)
+                return self._proxy(method, u, m)
             return self._send(404, {"error": "not found"})
         except ValueError as ex:
             return self._send(400, {"error": str(ex)})
@@ -539,14 +643,21 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass                                       # the download was cancelled
 
-    def _proxy(self, method, u):
+    def _proxy(self, method, u, member):
         from . import settings as st
-        # Never: stopping the hub, or reading its whole config (which holds the real API key).
-        if any(u.path.startswith(p) for p in BLOCKED) or u.path.rstrip("/") == "/rest/config":
-            return self._send(403, {"error": "not allowed through the hub"})
+        body = self._body() if method in ("POST", "PUT", "PATCH") else None
+        try:
+            parsed = json.loads(body) if body else None
+        except ValueError:
+            return self._send(400, {"error": "the request body is not JSON"})
+        why = check_proxy(method, u.path, parsed, member, storage_root=st.load().get("hub", {}).get("storage_root"))
+        if why:
+            self.server.log(f"[hub] Refused {method} {u.path} from {member['name']}: {why}")
+            return self._send(403, {"error": why})
+        if parsed is not None:
+            body = json.dumps(parsed).encode()
         b, _ = bundled.instance_for_hub(st.load()).credentials()
         url = f"http://127.0.0.1:{b['port']}{u.path}" + (f"?{u.query}" if u.query else "")
-        body = self._body() if method in ("POST", "PUT", "PATCH") else None
         req = urllib.request.Request(url, data=body, method=method,
                                      headers={"X-API-Key": b["api_key"],
                                               "Content-Type": self.headers.get("Content-Type") or "application/json"})
@@ -557,6 +668,13 @@ class JoinHandler(http.server.BaseHTTPRequestHandler):
             return self._send(e.code, e.read(), e.headers.get("Content-Type") or "text/plain")
         except OSError as e:
             return self._send(502, {"error": f"the hub's Syncthing is not answering: {e}"})
+
+
+def _hub_folder_path(fid):
+    f = _hub_st().folder(fid) if fid else None
+    if not f or not os.path.isdir(f.get("path") or ""):
+        raise ValueError("the hub has no such save folder")
+    return f["path"]
 
 
 def _tls():
@@ -670,12 +788,12 @@ def find_hubs(timeout=2.0):
     return sorted(found.values(), key=lambda h: h["name"])
 
 
-def _call(host, port, path, body=None, headers=None, timeout=10):
+def _call(host, port, path, body=None, headers=None, timeout=10, cert=None):
     req = urllib.request.Request(f"https://{host}:{port}{path}", method="POST" if body is not None else "GET",
                                  data=json.dumps(body).encode() if body is not None else None,
                                  headers=dict({"Content-Type": "application/json"}, **(headers or {})))
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=_client_ctx()) as r:
+        with pinning.urlopen(req, timeout, cert, _client_ctx()) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         try:
@@ -702,12 +820,13 @@ def join_state():
 def start_join(host, port, name, device_id):
     """Ask a hub to let this device join. The answer is collected by poll_join()."""
     port = int(port or JOIN_PORT)
-    hi = _call(host, port, "/hub/info")
+    cert = pinning.fingerprint(host, port)              # remembered: later calls must match it
+    hi = _call(host, port, "/hub/info", cert=cert)
     if hi.get("app") != "gamesync-hub":
         raise ValueError(f"{host} is not a SaveFerry hub")
     secret = secrets.token_urlsafe(24)
-    r = _call(host, port, "/hub/join", {"name": name, "device_id": device_id, "secret": secret})
-    d = {"host": host, "port": port, "hub_id": hi["hub_id"], "hub_name": hi["name"],
+    r = _call(host, port, "/hub/join", {"name": name, "device_id": device_id, "secret": secret}, cert=cert)
+    d = {"host": host, "port": port, "hub_id": hi["hub_id"], "hub_name": hi["name"], "cert": cert,
          "request": r["request"], "secret": secret, "status": r["status"], "time": time.time()}
     with open(_join_path(), "w", encoding="utf-8") as fh:
         json.dump(d, fh)
@@ -730,13 +849,14 @@ def poll_join(log=lambda m: None):
             d = json.load(fh)
     except (OSError, ValueError):
         return None
-    r = _call(d["host"], d["port"], f"/hub/join/{d['request']}", headers={"X-Join-Secret": d["secret"]})
+    r = _call(d["host"], d["port"], f"/hub/join/{d['request']}", headers={"X-Join-Secret": d["secret"]},
+              cert=d.get("cert"))
     if r.get("status") == "approved" and r.get("key"):
         storage = r.get("storage_root") or ""
         s = st.load()
         srv = dict(s.get("server") or {})
         srv.update(url=f"https://{d['host']}:{d['port']}", api_key=r["key"], hub=d["hub_id"],
-                   hub_name=d["hub_name"])
+                   hub_name=d["hub_name"], hub_cert=d.get("cert"))
         if storage:
             srv["storage_root"] = storage
         st.update(server=srv)
@@ -752,13 +872,14 @@ def poll_join(log=lambda m: None):
     return d["status"]
 
 
-def member_call(s, path, body=None):
+def member_call(s, path, body=None, timeout=10):
     """As an approved device: see or answer the hub's join queue."""
     srv = s.get("server") or {}
     if not srv.get("hub"):
         raise ValueError("this device is not connected to a SaveFerry hub")
     u = urllib.parse.urlsplit(srv["url"])
-    return _call(u.hostname, u.port or JOIN_PORT, path, body, headers={"X-API-Key": srv["api_key"]})
+    return _call(u.hostname, u.port or JOIN_PORT, path, body, headers={"X-API-Key": srv["api_key"]},
+                 cert=srv.get("hub_cert"), timeout=timeout)
 
 
 # --------------------------------------------------------------------------- setting up a hub

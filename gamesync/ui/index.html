@@ -65,6 +65,7 @@ main{flex:1;overflow:auto}
 .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* buttons */
+a.btn{text-decoration:none;color:inherit}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line2);background:var(--card2);padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:550;white-space:nowrap;transition:background .12s,border-color .12s,transform .05s}
 .btn:hover{background:#1d2e3d;border-color:#3a5266}
 .btn:active{transform:translateY(1px)}
@@ -350,6 +351,7 @@ table.ft td.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--m
     <div class="head"><div class="grow"><h1>Activity</h1><p>What SaveFerry has been doing, and every conflict it resolved.</p></div></div>
     <div class="card" id="jobCard"></div>
     <div class="card"><div class="row"><div class="grow"><h2>Conflicts</h2><p class="sub">When two devices change the same save before syncing, the newer copy is kept and the other is archived. Nothing is deleted.</p></div><button class="btn small" id="btnClearConf" onclick="clearConflicts()" hidden>Clear</button></div><div id="conflictList"></div></div>
+    <div class="card"><div class="row"><div class="grow"><h2>History</h2><p class="sub">Every older copy SaveFerry and the hub kept. Put one back if a save went wrong.</p></div><select class="t" id="histEntry" style="width:230px" onchange="loadHistory()"></select></div><div id="histList"></div></div>
     <div class="card"><div class="row" style="margin-bottom:10px"><div class="grow"><h2 style="margin:0">Log</h2></div><button class="btn small" id="btnLog">Refresh</button></div><div class="log" id="logBox">Loading…</div></div>
   </section>
 
@@ -407,7 +409,7 @@ table.ft td.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--m
     </div>
     <div class="card" id="winCard">
       <h2>Windows</h2>
-      <div class="setting"><div class="grow"><b>Start with Windows</b><span>Keep saves syncing in the background from the moment you sign in.</span></div><label class="switch"><input type="checkbox" id="sStart"><span></span></label></div>
+      <div class="setting"><div class="grow"><b id="sStartLabel">Start with Windows</b><span>Keep saves syncing in the background from the moment you sign in.</span></div><label class="switch"><input type="checkbox" id="sStart"><span></span></label></div>
       <div class="setting"><div class="grow"><b>Start menu shortcut</b><span>Open SaveFerry from the Start menu.</span></div><button class="btn" id="btnStartMenu">Add shortcut</button></div>
     </div>
     <div class="card"><h2>About</h2><p class="sub" id="about" style="margin:0"></p></div>
@@ -512,6 +514,53 @@ function render() {
   if ((!S.server_configured || S.local_missing) && !sessionStorage.getItem("setupLater") && !$("#scrim").classList.contains("on")) setupModal();
 }
 
+/* ---------------- safety notices ---------------- */
+function safetyBanners() {
+  let out = "";
+  for (const [fid, h] of Object.entries(S.held_deletes || {})) {
+    out += `<div class="banner bad">${ICON.alert}<div class="grow"><b>${esc(h.name)}: ${h.before - h.now} of ${h.before} saves are gone on this device.</b> <span class="muted">${h.restoring ? "Bringing them back from your other devices…" : h.error ? "Could not bring them back: " + esc(h.error) : "Syncing it is on hold so they are not deleted on your other devices too. Was an emulator reinstalled, or its data cleared?"}</span></div>${h.restoring ? "" : `<button class="btn small primary" onclick="deletesAct('${esc(js(fid))}','restore')">Bring them back</button><button class="btn small" onclick="deletesAct('${esc(js(fid))}','allow')">Delete them everywhere</button>`}</div>`;
+  }
+  for (const n of S.notices || []) {
+    out += `<div class="banner warn">${ICON.alert}<div class="grow"><b>A newer ${esc(n.name)} save arrived while the game was open.</b> <span class="muted">Close the game and start it again before you play on, or the save it already loaded will replace the new one. The new save is kept: History can put it back.</span></div><button class="btn small" onclick="showHistory('${esc(js(n.entry))}')">History</button><button class="btn small" onclick="dismissNotice('${esc(js(n.id))}')">Got it</button></div>`;
+  }
+  const u = S.update || {};
+  if (u.newer && !sessionStorage.getItem("skipUpdate" + u.latest)) {
+    out += `<div class="banner info">${ICON.info}<div class="grow"><b>SaveFerry ${esc(u.latest)} is available</b> <span class="muted">(this is ${esc(u.current)}).</span></div>${u.can_update ? `<button class="btn small primary" onclick="updateNow('${esc(js(u.latest))}')">Update now</button>` : u.page ? `<a class="btn small primary" href="${esc(u.page)}" target="_blank" rel="noopener">Download</a>` : ""}<button class="btn small" onclick="sessionStorage.setItem('skipUpdate${esc(js(u.latest))}','1');render()">Later</button></div>`;
+  }
+  return out;
+}
+async function deletesAct(folder, action) {
+  if (action === "allow" && !confirm("Delete these saves on every device? The hub still keeps older copies, which History can put back.")) return;
+  try { await api("/api/deletes", {folder, action}); toast(action === "allow" ? "They will be deleted everywhere" : "Bringing them back", "ok"); refresh(); } catch (e) { toast(e.message, "bad"); }
+}
+async function dismissNotice(id) { try { await api("/api/notice/dismiss", {id}); refresh(); } catch (e) { toast(e.message, "bad"); } }
+async function updateNow(version) {
+  if (!confirm(`Update SaveFerry to ${version}? It restarts by itself in a moment.`)) return;
+  try { await api("/api/update", {version}); toast("Downloading the update; SaveFerry restarts by itself", "ok"); } catch (e) { toast(e.message, "bad"); }
+}
+
+/* ---------------- history ---------------- */
+function showHistory(eid) { go("activity"); const sel = $("#histEntry"); if (sel) { fillHistoryEntries(); sel.value = eid; loadHistory(); } }
+function fillHistoryEntries() {
+  const sel = $("#histEntry"), cur = sel.value;
+  const es = entries().filter(e => e.path && e.state !== "absent");
+  sel.innerHTML = `<option value="">Choose a game or system…</option>` + es.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
+  sel.value = cur;
+}
+async function loadHistory() {
+  const eid = $("#histEntry").value, box = $("#histList");
+  if (!eid) { box.innerHTML = `<div class="faint">Older copies of a game's saves are kept on this device and on the hub. Choose one to see them.</div>`; return; }
+  box.innerHTML = `<div class="faint">Loading…</div>`;
+  try {
+    const r = await api("/api/history", {entry: eid});
+    box.innerHTML = (r.hub_error ? `<div class="faint">The hub's copies can't be listed right now (${esc(r.hub_error)}).</div>` : "") + (r.points.length ? r.points.slice(0, 80).map(p => `<div class="sugg"><div class="grow"><b>${when(p.time)}</b> <span class="faint">· kept by ${esc(p.source)}</span><div class="muted">${esc(p.what)}: ${p.files.length} file${p.files.length > 1 ? "s" : ""}</div><div class="mono faint ell" title="${esc(p.files.map(f => f.rel).join("\n"))}">${esc(p.files.slice(0, 4).map(f => f.rel).join(", "))}${p.files.length > 4 ? "…" : ""}</div></div><button class="btn small" onclick="restorePoint('${esc(js(eid))}','${esc(js(p.id))}')">Put this back</button></div>`).join("") : `<div class="faint">No older copies kept yet.</div>`);
+  } catch (e) { box.innerHTML = `<div class="faint">${esc(e.message)}</div>`; }
+}
+async function restorePoint(entry, id) {
+  if (!confirm("Put these files back? What they replace is kept first, so this can be undone from History too. The restored save becomes the newest on every device.")) return;
+  try { const r = await api("/api/history/restore", {entry, id}); toast(r.from === "hub" ? "The hub put it back; it arrives here in a moment" : `Put back ${r.restored} file${r.restored === 1 ? "" : "s"}`, "ok"); loadHistory(); } catch (e) { toast(e.message, "bad"); }
+}
+
 /* ---------------- overview ---------------- */
 let selected = null;
 function renderOverview(es, pending, job) {
@@ -526,7 +575,7 @@ function renderOverview(es, pending, job) {
   else if (problems.length) b = `<div class="banner bad">${ICON.alert}<div class="grow"><b>${problems.length} folder${problems.length > 1 ? "s have" : " has"} a sync problem:</b> <span class="muted">${problems.map(e => esc(e.name) + " (" + esc(e.health?.problem || "") + ")").join("; ")}</span></div><button class="btn small" data-go="games">Details</button></div>`;
   else if (S.error) b = `<div class="banner bad">${ICON.alert}<div class="grow"><b>Can't reach Syncthing.</b> <span class="muted">${esc(S.error)}</span></div><button class="btn small" data-go="settings">Settings</button></div>`;
   else if (!S.server_configured) b = `<div class="banner warn">${ICON.plug}<div class="grow"><b>Join your hub</b> <span class="muted">to start syncing. Until then SaveFerry only shows what it found.</span></div><button class="btn small primary" onclick="setupModal()">Connect</button></div>`;
-  $("#ovBanner").innerHTML = b;
+  $("#ovBanner").innerHTML = safetyBanners() + b;
   // hero
   let cls, icon, title, text, btn = "";
   if (job.running) { cls = "busy"; icon = `<span class="spin">${ICON.sync}</span>`; title = job.kind === "apply" ? "Applying changes…" : "Scanning this device…"; text = esc((job.lines || []).slice(-1)[0]?.replace(/^\[.*?\]\s*/, "") || "Working…"); }
@@ -735,6 +784,7 @@ $("#btnSugg").onclick = () => loadSuggestions(true);
 /* ---------------- activity ---------------- */
 function renderActivity() {
   const job = S.job;
+  if ($("#histEntry") && !$("#histEntry").options.length) { fillHistoryEntries(); loadHistory(); }
   $("#jobCard").innerHTML = job.running
     ? `<div class="row"><span class="spin" style="color:var(--accent2)">${ICON.sync}</span><div class="grow"><h2 style="margin:0">${job.kind === "apply" ? "Applying changes" : "Scanning"}</h2><div class="muted">Started ${ago(job.started)}</div></div></div><div class="progress"><i></i></div><div class="log" style="margin-top:14px;max-height:240px">${(job.lines || []).slice(-40).map(fmtLine).join("\n")}</div>`
     : `<div class="row"><span style="color:var(--ok)">${ICON.check}</span><div class="grow"><h2 style="margin:0">Idle</h2><div class="muted">Last ${esc(job.kind || "scan")} ${job.finished ? ago(job.finished) : "not run yet"} · next scan ${S.next_scan > Date.now() / 1000 ? "in " + Math.max(1, Math.round((S.next_scan - Date.now() / 1000) / 60)) + " min" : "soon"}</div></div><button class="btn" onclick="$('#btnScan').click()">Scan now</button></div>`;
@@ -742,7 +792,7 @@ function renderActivity() {
   $("#btnClearConf").hidden = !all.length;
   const mergeLine = merges.length ? `<div class="sugg"><span style="color:var(--ok)">${ICON.check}</span><div class="grow"><b>SaveFerry's shared settings</b> <span class="faint">· last ${ago(Math.max(...merges.map(c => c.time)))}</span><div class="muted">Merged automatically ${merges.length} time${merges.length > 1 ? "s" : ""} when two devices changed them at once. Nothing was lost.</div></div></div>` : "";
   $("#conflictList").innerHTML = mergeLine + (cs.length ? cs.map(c => `<div class="sugg"><div class="grow"><b>${esc(c.name)}</b> <span class="faint">· ${when(c.time)}</span><div class="muted">${esc(c.file)}: kept ${esc(c.kept)}</div>${c.archived ? `<div class="mono faint ell" title="${esc(c.archived)}">Archived: ${esc(c.archived)}</div>` : ""}</div>
-    ${c.archived ? `<button class="btn small" onclick="openPath('${esc(js(c.archived.replace(/[\\/][^\\/]+$/, "")))}')">${ICON.folder}Open</button><button class="btn small" onclick="restore(${c.index})">${c.restored ? "Restore again" : "Use this copy instead"}</button>` : ""}</div>`).join("")
+    ${c.archived ? `<button class="btn small" onclick="openPath('${esc(js(c.archived.replace(/[\\/][^\\/]+$/, "")))}')">${ICON.folder}Open</button><button class="btn small" onclick="restore('${esc(js(c.id ?? String(c.index)))}')">${c.restored ? "Restore again" : "Use this copy instead"}</button>` : ""}</div>`).join("")
     : merges.length ? "" : `<div class="faint">No conflicts so far.</div>`);
 }
 function settingsMerge(c) { return c.entry === "_catalog" && /merged/.test(c.kept || ""); }
@@ -754,7 +804,7 @@ async function clearConflicts() {
 function fmtLine(l) { const e = esc(l); return /FAILED|Error|error/.test(l) ? `<span class="err">${e}</span>` : /Joined|Finished|done/.test(l) ? `<span class="ok">${e}</span>` : e; }
 async function loadLog() { const r = await api("/api/log"); const b = $("#logBox"); b.innerHTML = r.lines.length ? r.lines.map(fmtLine).join("\n") : "Nothing logged yet."; b.scrollTop = b.scrollHeight; }
 $("#btnLog").onclick = loadLog;
-async function restore(i) { if (!confirm("Put the archived copy back? The current file is archived first, so nothing is lost.")) return; try { await api("/api/conflicts/restore", {index: i}); toast("Restored", "ok"); refresh(); } catch (e) { toast(e.message, "bad"); } }
+async function restore(i) { if (!confirm("Put the archived copy back? The current file is archived first, so nothing is lost.")) return; try { await api("/api/conflicts/restore", /^\d+$/.test(i) ? {index: Number(i)} : {id: i}); toast("Restored", "ok"); refresh(); } catch (e) { toast(e.message, "bad"); } }
 
 /* ---------------- library ---------------- */
 let LIB = null, libSys = "all", libQ = "", libSort = "title", libGames = {};
@@ -910,6 +960,8 @@ function renderSettings(full) {
   $("#sLocal").textContent = S.summary?.local_url ? `Connected to this device's Syncthing at ${S.summary.local_url}` : (S.error || "");
   $("#about").innerHTML = `SaveFerry ${esc(S.version)} · data folder <a href="#" onclick="openPath('${esc(js(S.data_dir))}');return false">${esc(S.data_dir)}</a> (backups, conflict archive, log)`;
   $("#sStart").checked = !!S.autostart;
+  $("#sStartLabel").textContent = S.os === "linux" ? "Start when you sign in" : "Start with Windows";
+  $("#sStart").closest(".setting").hidden = S.autostart_supported === false;
   $("#btnStartMenu").textContent = S.startmenu ? "Added ✓" : "Add shortcut";
   $("#winCard").style.display = S.os === "windows" ? "" : "none";
   if (full || !settingsLoaded) renderHub();
@@ -993,7 +1045,7 @@ $("#btnTest").onclick = async () => {
 };
 $("#btnSaveServer").onclick = async () => { await saveSetting({server_url: $("#sUrl").value, server_key: $("#sKey").value}, "Server saved"); await api("/api/scan", {}); refresh(); };
 $("#btnSaveLocal").onclick = async () => { await saveSetting({local_url: $("#lUrl").value, local_key: $("#lKey").value}, "Saved"); await api("/api/scan", {}); refresh(); };
-$("#sStart").onchange = async e => { try { const r = await api("/api/autostart", {enabled: e.target.checked}); toast(r.enabled ? "SaveFerry will start with Windows" : "Won't start with Windows", "ok"); } catch (x) { toast(x.message, "bad"); e.target.checked = !e.target.checked; } };
+$("#sStart").onchange = async e => { try { const r = await api("/api/autostart", {enabled: e.target.checked}); toast(r.enabled ? "SaveFerry will start by itself when you sign in" : "Won't start by itself", "ok"); } catch (x) { toast(x.message, "bad"); e.target.checked = !e.target.checked; } };
 $("#btnStartMenu").onclick = async () => { try { await api("/api/startmenu", {}); toast("Added to the Start menu", "ok"); refresh(); } catch (x) { toast(x.message, "bad"); } };
 
 /* ---------------- modal + setup ---------------- */

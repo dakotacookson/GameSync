@@ -674,8 +674,10 @@
    },
    "meta": {
     "reader": "wiiu",
-    "system": "wiiu"
-   }
+    "system": "wiiu",
+    "accounts": "cemu"
+   },
+   "notes": "Cemu keeps each game's save under an account ID (<title>/user/80000001), which can differ per install. Each device copies the newest save from the accounts your other devices play on into its own account; an account no device of yours plays on (another person's) is never touched."
   },
   {
    "id": "ps1-duckstation",
@@ -840,32 +842,39 @@
       "exe": [
        "rpcs3.exe"
       ],
-      "save": "dev_hdd0/home/00000001/savedata"
+      "save": "dev_hdd0/home/*/savedata",
+      "match": "/home/[0-9]{8}/savedata$"
      },
      {
-      "path": "%APPDATA%/rpcs3/dev_hdd0/home/00000001/savedata",
-      "unverified": true
+      "path": "%APPDATA%/rpcs3/dev_hdd0/home/*/savedata",
+      "unverified": true,
+      "match": "/home/[0-9]{8}/savedata$"
      },
      {
-      "find": "dev_hdd0/home/00000001/savedata"
+      "find": "dev_hdd0/home/*/savedata",
+      "match": "/home/[0-9]{8}/savedata$"
      }
     ],
     "linux": [
      {
-      "path": "%XDG_CONFIG%/rpcs3/dev_hdd0/home/00000001/savedata",
-      "installed_if": "%XDG_CONFIG%/rpcs3"
+      "path": "%XDG_CONFIG%/rpcs3/dev_hdd0/home/*/savedata",
+      "installed_if": "%XDG_CONFIG%/rpcs3",
+      "match": "/home/[0-9]{8}/savedata$"
      },
      {
-      "path": "%FLATPAK%/net.rpcs3.RPCS3/config/rpcs3/dev_hdd0/home/00000001/savedata",
-      "installed_if": "%FLATPAK%/net.rpcs3.RPCS3"
+      "path": "%FLATPAK%/net.rpcs3.RPCS3/config/rpcs3/dev_hdd0/home/*/savedata",
+      "installed_if": "%FLATPAK%/net.rpcs3.RPCS3",
+      "match": "/home/[0-9]{8}/savedata$"
      },
      {
-      "find": "dev_hdd0/home/00000001/savedata"
+      "find": "dev_hdd0/home/*/savedata",
+      "match": "/home/[0-9]{8}/savedata$"
      }
     ],
     "android": [
      {
-      "find": "dev_hdd0/home/00000001/savedata"
+      "find": "dev_hdd0/home/*/savedata",
+      "match": "/home/[0-9]{8}/savedata$"
      }
     ]
    },
@@ -873,7 +882,8 @@
     "reader": "sfo",
     "system": "ps3"
    },
-   "alt_units": "children"
+   "alt_units": "children",
+   "notes": "RPCS3 can have several users (dev_hdd0/home/00000001, 00000002...). Each device syncs the user it plays on (the one with the newest saves), so the user number may differ between devices."
   },
   {
    "id": "ps4",
@@ -978,32 +988,38 @@
    "platforms": {
     "windows": [
      {
-      "path": "%APPDATA%/Vita3K/Vita3K/ux0/user/00/savedata",
-      "installed_if": "%APPDATA%/Vita3K"
+      "path": "%APPDATA%/Vita3K/Vita3K/ux0/user/*/savedata",
+      "installed_if": "%APPDATA%/Vita3K",
+      "match": "/user/[0-9]{2}/savedata$"
      },
      {
-      "find": "ux0/user/00/savedata"
+      "find": "ux0/user/*/savedata",
+      "match": "/user/[0-9]{2}/savedata$"
      }
     ],
     "linux": [
      {
-      "path": "%XDG_DATA%/Vita3K/Vita3K/ux0/user/00/savedata",
-      "installed_if": "%XDG_DATA%/Vita3K"
+      "path": "%XDG_DATA%/Vita3K/Vita3K/ux0/user/*/savedata",
+      "installed_if": "%XDG_DATA%/Vita3K",
+      "match": "/user/[0-9]{2}/savedata$"
      },
      {
-      "find": "ux0/user/00/savedata"
+      "find": "ux0/user/*/savedata",
+      "match": "/user/[0-9]{2}/savedata$"
      }
     ],
     "android": [
      {
-      "find": "ux0/user/00/savedata"
+      "find": "ux0/user/*/savedata",
+      "match": "/user/[0-9]{2}/savedata$"
      }
     ]
    },
    "meta": {
     "reader": "dirs",
     "system": "vita"
-   }
+   },
+   "notes": "Vita3K can have several users (ux0/user/00, 01...). Each device syncs the user it plays on (the one with the newest saves)."
   },
   {
    "id": "xbox360",
@@ -1012,6 +1028,21 @@
    "source": "checked on a real install",
    "platforms": {
     "windows": [
+     {
+      "exe": [
+       "xenia.exe",
+       "xenia_canary.exe"
+      ],
+      "installed_if": "portable.txt",
+      "save": "content/*",
+      "match": "/content/(?!0{16}$)[0-9A-Fa-f]{16}$",
+      "prefer": true
+     },
+     {
+      "path": "%DOCUMENTS%/Xenia/content/*",
+      "match": "/content/(?!0{16}$)[0-9A-Fa-f]{16}$",
+      "prefer": true
+     },
      {
       "exe": [
        "xenia.exe",
@@ -1032,7 +1063,8 @@
     "reader": "xenia",
     "system": "xbox360"
    },
-   "move_hint": "For Xenia: close it, put an empty file named portable.txt next to xenia.exe (or xenia_canary.exe), and move the contents of Documents\\Xenia\\content into a folder named content beside it. Xenia then keeps its saves there."
+   "move_hint": "For Xenia: close it, put an empty file named portable.txt next to xenia.exe (or xenia_canary.exe), and move the contents of Documents\\Xenia\\content into a folder named content beside it. Xenia then keeps its saves there.",
+   "notes": "Xenia Canary keeps saves per profile (content/<profile ID>/<title ID>), and each install's profile ID is different. Each device syncs the profile it plays on, so the profile ID never enters the synced data and saves land in the right profile on every device. Older Xenia without profiles syncs content itself, which has the same layout inside."
   },
   {
    "id": "n64-project64",

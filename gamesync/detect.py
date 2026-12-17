@@ -62,7 +62,9 @@ def _steam_libraries():
     else:
         home = os.path.expanduser("~")
         vdfs += [os.path.join(home, ".steam", "steam", "steamapps", "libraryfolders.vdf"),
-                 os.path.join(home, ".local", "share", "Steam", "steamapps", "libraryfolders.vdf")]
+                 os.path.join(home, ".local", "share", "Steam", "steamapps", "libraryfolders.vdf"),
+                 os.path.join(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam",
+                              "steamapps", "libraryfolders.vdf")]
     libs = []
     for v in vdfs:
         try:
@@ -128,6 +130,7 @@ def default_library_roots():
         roots += [("/opt", 3), ("/usr/games", 1)]
         for media in ("/run/media", "/media", "/mnt"):  # extra drives and SD cards
             roots.append((media, 5))
+        roots += [(os.path.join(p, "drive_c"), 4) for p in wine_prefixes()]   # Windows programs
     roots += [(p, 3) for p in _steam_libraries()]
     return [(r, depth) for r, depth in roots if r and os.path.isdir(r)]
 
@@ -382,8 +385,120 @@ def _find_roots(exe_index=None):
 
 def eval_rule(rule, exe_index):
     out = _expand_globs(_eval_rule(rule, exe_index))
+    if rule.get("match"):
+        # Only folders of the right shape count (e.g. a PS3 user folder is 8 digits, a Xenia
+        # profile 16 hex digits and never all zeros).
+        pat = re.compile(rule["match"])
+        out = [c for c in out if pat.search(c["path"].replace("\\", "/").rstrip("/"))]
     for c in out:
         c["unverified"] = bool(rule.get("unverified"))
+        if rule.get("note"):
+            c["via"] += f" ({rule['note']})"
+    return out
+
+
+# --------------------------------------------------------------------------- Linux packaging
+# The same app can be installed many ways on Linux. Every Linux rule is also tried inside
+# Flatpak and Snap sandboxes and portable AppImage homes, and every Windows rule inside each
+# Wine, Proton, Bottles, Lutris or Heroic prefix, so no catalog entry needs a rule per package.
+
+WIN_TOKENS = {"%USERPROFILE%": "", "%APPDATA%": "AppData/Roaming", "%LOCALAPPDATA%": "AppData/Local",
+              "%DOCUMENTS%": "Documents", "%SAVEDGAMES%": "Saved Games"}
+RULE_KEYS = ("path", "installed_if", "config", "relative_to")
+_env_cache = {"t": 0.0, "v": None}
+
+
+def wine_prefixes():
+    """Wine prefixes on this device (folders holding drive_c)."""
+    home = os.path.expanduser("~")
+    pats = [os.path.join(home, ".wine"),
+            os.path.join(home, ".local/share/bottles/bottles/*"),
+            os.path.join(home, ".var/app/com.usebottles.bottles/data/bottles/bottles/*"),
+            os.path.join(home, "Games/*"), os.path.join(home, "Games/Heroic/Prefixes/*/*"),
+            os.path.join(home, ".local/share/lutris/prefixes/*")]
+    for lib in _steam_libraries():                            # <library>/steamapps/common
+        pats.append(os.path.join(glob.escape(os.path.dirname(lib)), "compatdata", "*", "pfx"))
+    out, seen = [], set()
+    for pat in pats:
+        for d in glob.glob(pat):
+            key = paths.canonical(d)
+            if key not in seen and os.path.isdir(os.path.join(d, "drive_c", "users")):
+                seen.add(key)
+                out.append(d)
+    return out
+
+
+def appimage_homes():
+    """Portable AppImages: an X.AppImage.home folder beside the AppImage is its home folder."""
+    home = os.path.expanduser("~")
+    out = []
+    for base in ("Applications", "Games", "Downloads", "Desktop", "bin", "Emulation", "opt", "AppImages"):
+        for depth in ("", "*"):
+            for h in glob.glob(os.path.join(home, base, depth, "*.[Aa]pp[Ii]mage.home")):
+                if os.path.isdir(h):
+                    cfg = h[:-len(".home")] + ".config"
+                    out.append((h, cfg if os.path.isdir(cfg) else os.path.join(h, ".config")))
+    return out
+
+
+def _environments():
+    if _env_cache["v"] is None or _env_cache["t"] < __import__("time").time() - 60:
+        _env_cache.update(t=__import__("time").time(), v=(wine_prefixes(), appimage_homes()))
+    return _env_cache["v"]
+
+
+def _swap(rule, mapping, note):
+    """A copy of `rule` with each token mapped; None when a key uses a token not in `mapping`
+    or no token at all (a fixed drive path)."""
+    out = dict(rule, note=note)
+    used = False
+    for k in RULE_KEYS:
+        v = rule.get(k)
+        if not isinstance(v, str):
+            continue
+        for tok, rep in mapping.items():
+            if v.startswith(tok):
+                out[k] = rep + v[len(tok):]
+                used = True
+                break
+        else:
+            if "%" in v or k in ("path", "config"):
+                return None
+    return out if used else None
+
+
+def linux_variants(entry):
+    """Extra rules for an entry on Linux: its Linux rules in Flatpak, Snap and AppImage homes,
+    its Windows rules in Wine-style prefixes (portable Windows installs are found by the
+    program search, which includes every prefix's drive_c)."""
+    plats = entry.get("platforms") or {}
+    out = []
+    prefixes, homes = _environments()
+    for r in plats.get("linux") or []:
+        if any("%FLATPAK%" in str(r.get(k, "")) for k in RULE_KEYS) or not any(k in r for k in ("path", "config")):
+            continue
+        maps = [({"%XDG_CONFIG%": "%FLATPAK%/*/config", "%XDG_DATA%": "%FLATPAK%/*/data"}, "Flatpak"),
+                ({"%XDG_CONFIG%": "~/snap/*/current/.config", "%XDG_DATA%": "~/snap/*/current/.local/share"}, "Snap")]
+        maps += [({"%XDG_CONFIG%": glob.escape(cfg), "%XDG_DATA%": glob.escape(os.path.join(h, ".local", "share")),
+                   "~/": glob.escape(h) + "/"}, "portable AppImage") for h, cfg in homes]
+        for mapping, note in maps:
+            v = _swap(r, mapping, note)
+            if v:
+                v.setdefault("installed_if", v.get("path") or v.get("config"))
+                if "*" not in v["installed_if"] and note != "portable AppImage":
+                    continue
+                out.append(v)
+    for r in plats.get("windows") or []:
+        if "exe" in r:
+            out.append(dict(r, note="Windows program on Linux"))
+            continue
+        for pfx in prefixes:
+            users = glob.escape(os.path.join(pfx, "drive_c", "users")) + "/*"
+            mapping = {tok: users + ("/" + sub if sub else "") for tok, sub in WIN_TOKENS.items()}
+            v = _swap(r, mapping, "inside a Wine/Proton prefix")
+            if v:
+                v["installed_if"] = v.get("installed_if") or v.get("path") or v.get("config")
+                out.append(v)
     return out
 
 
@@ -505,12 +620,12 @@ def switch_profiles(profile_dir):
 def _switch_profile_ok(path):
     """A Switch save folder that belongs to a real user of its emulator (never the all-zero
     folder, never a folder its emulator does not list as a user)."""
-    name = os.path.basename(path.rstrip("\/")).upper()
+    name = os.path.basename(path.rstrip("\\/")).upper()
     if name == ZERO_PROFILE:
         return False
     if not re.fullmatch(r"[0-9A-F]{32}", name):
         return True                          # not a profile folder (Peanuts' Switch/<title ID>)
-    users = switch_profiles(path.rstrip("\/"))
+    users = switch_profiles(path.rstrip("\\/"))
     return users is None or name in users
 
 
@@ -523,7 +638,9 @@ def detect_entry(entry, exe_index, osn=None):
       absent    - nothing on this device; do not create anything
     """
     osn = osn or paths.os_name()
-    rules = (entry.get("platforms") or {}).get(osn) or []
+    rules = list((entry.get("platforms") or {}).get(osn) or [])
+    if osn == "linux" and osn == paths.os_name():
+        rules += linux_variants(entry)
     cands, seen = [], set()
     for rule in rules:
         for c in eval_rule(rule, exe_index):

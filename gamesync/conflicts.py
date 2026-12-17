@@ -63,7 +63,7 @@ def _mtime(p, cutoff):
 
 
 # SaveFerry's own shared lists in the catalog: a conflict merges them instead of picking one.
-MERGED_FILES = {"site.json", "links.json", "meta_overrides.json"}
+MERGED_FILES = {"site.json", "links.json", "meta_overrides.json", "accounts.json"}
 
 
 def merge(newer, older):
@@ -83,14 +83,46 @@ def merge(newer, older):
     return newer
 
 
-def resolve(entry_id, entry_name, folder, log=print):
-    """Resolve every conflict copy under folder. Returns the new history records."""
+def _unit(rel, units):
+    """The save a file belongs to: the longest known save folder holding it (a Switch game's
+    folder, a PS3 save folder...), or None for a save that is one file."""
+    rel = rel.replace("\\", "/")
+    best = None
+    for u in units or ():
+        u = u.replace("\\", "/").strip("/")
+        if u and rel.startswith(u + "/") and (best is None or len(u) > len(best)):
+            best = u
+    return best
+
+
+def _decide(copies, folder, units, cutoff):
+    """{conflict copy: True when the other device's copy wins}. The files of one save are
+    decided together, by the newest file on each side, so a save is never left half from one
+    device and half from the other."""
+    groups = {}
+    for c in copies:
+        orig = os.path.join(os.path.dirname(c), original_name(os.path.basename(c)))
+        groups.setdefault(_unit(os.path.relpath(orig, folder), units) or c, []).append((c, orig))
+    out = {}
+    for members in groups.values():
+        theirs = max(_mtime(c, cutoff) for c, _o in members)
+        ours = max(_mtime(o, cutoff) for _c, o in members)
+        for c, _o in members:
+            out[c] = theirs > ours
+    return out
+
+
+def resolve(entry_id, entry_name, folder, log=print, units=None):
+    """Resolve every conflict copy under folder. Returns the new history records.
+    units: folders (relative to `folder`) that each hold one save made of several files."""
     if not folder or not os.path.isdir(folder):
         return []
     cutoff = time.time() + 86400
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     records = []
-    for c in list(find(folder)):
+    copies = list(find(folder))
+    theirs_wins = _decide(copies, folder, units, cutoff)
+    for c in copies:
         d, name = os.path.split(c)
         orig = os.path.join(d, original_name(name))
         rel = os.path.relpath(orig, folder)
@@ -115,7 +147,7 @@ def resolve(entry_id, entry_name, folder, log=print):
             elif not os.path.exists(orig):
                 os.replace(c, orig)
                 kept, archived = "the only copy", None
-            elif _mtime(c, cutoff) > _mtime(orig, cutoff):
+            elif theirs_wins[c]:
                 archived = os.path.join(arch_dir, rel)
                 os.makedirs(os.path.dirname(archived), exist_ok=True)
                 shutil.move(orig, archived)
@@ -129,7 +161,7 @@ def resolve(entry_id, entry_name, folder, log=print):
         except OSError as ex:
             log(f"[{entry_id}] Could not resolve conflict on {rel} (is the game running?): {ex}")
             continue
-        rec = {"time": time.time(), "entry": entry_id, "name": entry_name, "file": rel,
+        rec = {"id": f"{int(time.time() * 1000)}-{len(records)}", "time": time.time(), "entry": entry_id, "name": entry_name, "file": rel,
                "kept": kept, "archived": archived, "folder": folder}
         records.append(rec)
         log(f"[{entry_id}] Conflict on {rel}: kept {kept}"
@@ -139,10 +171,15 @@ def resolve(entry_id, entry_name, folder, log=print):
     return records
 
 
-def restore(record_index):
-    """Swap an archived copy back in (the current file is archived in its place)."""
+def restore(key):
+    """Swap an archived copy back in (the current file is archived in its place). key: the
+    record's id (an index, from older apps, still works)."""
     h = load_history()
-    rec = h[record_index]
+    rec = next((r for r in h if r.get("id") == key), None)
+    if rec is None and str(key).isdigit() and int(key) < len(h):
+        rec = h[int(key)]
+    if rec is None:
+        raise FileNotFoundError("That conflict is no longer in the list.")
     if not rec.get("archived") or not os.path.exists(rec["archived"]):
         raise FileNotFoundError("The archived copy is no longer there.")
     target = os.path.join(rec["folder"], rec["file"])

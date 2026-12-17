@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from . import paths
+from . import paths, pin as pinning
 
 
 class SyncthingError(Exception):
@@ -36,7 +36,7 @@ def normalise_url(url):
 
 
 class Syncthing:
-    def __init__(self, url, api_key, name="syncthing"):
+    def __init__(self, url, api_key, name="syncthing", pin=None):
         self.url = normalise_url(url)
         # Keys copied on a phone can pick up spaces, line breaks or invisible characters.
         self.api_key = re.sub(r"[\s​-‍﻿]", "", api_key or "")
@@ -44,6 +44,7 @@ class Syncthing:
         self._ctx = ssl.create_default_context()
         self._ctx.check_hostname = False          # LAN devices use self-signed certs
         self._ctx.verify_mode = ssl.CERT_NONE
+        self.pin = pin                            # the hub's certificate fingerprint, when known
 
     def events(self, since=0, types=(), timeout=60):
         """Syncthing's event stream (long poll): returns when something happens or after `timeout`."""
@@ -61,7 +62,7 @@ class Syncthing:
                                      headers={"X-API-Key": self.api_key,
                                               "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=timeout, context=self._ctx) as r:
+            with pinning.urlopen(req, timeout, self.pin, self._ctx) as r:
                 raw = r.read()
         except urllib.error.HTTPError as e:
             body = e.read()[:200]
@@ -72,6 +73,8 @@ class Syncthing:
                     "and upper/lower case matters.")
             raise SyncthingError(f"{self.name}: {method} {path} -> {e.code} {body!r}")
         except (urllib.error.URLError, OSError) as e:
+            if pinning.is_pin_error(e):
+                raise SyncthingError(f"{self.name}: {pinning.MESSAGE}")
             raise Unreachable(f"{self.name}: cannot reach {self.url} ({e})", who=self.name)
         if not raw:
             return None
@@ -87,7 +90,7 @@ class Syncthing:
         req = urllib.request.Request(self.url + "/rest/system/ping", headers={"X-API-Key": self.api_key})
         try:
             t0 = time.time()
-            with urllib.request.urlopen(req, timeout=10, context=self._ctx) as r:
+            with pinning.urlopen(req, 10, self.pin, self._ctx) as r:
                 date = r.headers.get("Date")
             t1 = time.time()
         except (urllib.error.URLError, OSError):

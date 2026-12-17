@@ -1,4 +1,4 @@
-# Every push to main: test, build SaveFerry for Windows (exe), Linux (x86_64 and arm64 tar.gz)
+# Every push to main (except documentation-only changes): test on Windows and Linux, build SaveFerry for Windows (exe), Linux (x86_64 and arm64 tar.gz)
 # and Android (apk), each with Syncthing built in, and publish them as a new GitHub release.
 # Version = <VERSION file>.<build number>. Syncthing is fetched at build time by
 # tools/fetch_syncthing.py, which refuses any file whose SHA-256 differs from the pinned value.
@@ -7,6 +7,11 @@ name: Build and release
 on:
   push:
     branches: [main]
+    paths-ignore:                  # documentation alone is not a new release
+      - "**.md"
+      - "docs/**"
+      - "LICENSE"
+      - "NOTICE"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +22,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Windows-only code (self-update, Windows paths, the Startup shortcut) is tested on Windows too.
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+
   test:
+    needs: test-windows
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}

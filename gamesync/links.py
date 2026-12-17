@@ -135,6 +135,22 @@ def _same_copy(dst, src):
     return _same(dst, src)
 
 
+def _put_folder_back(arch, dst, src):
+    """Undo a folder copy that stopped part-way: every file is put back as it was, and files the
+    copy added are removed, so a save is never left half one copy and half the other."""
+    before = set(_files(arch))
+    for f in _files(src) if os.path.isdir(src) else []:
+        if f not in before:
+            try:
+                os.remove(os.path.join(dst, f))
+            except OSError:
+                pass
+    for f in before:
+        a, b = os.path.join(arch, f), os.path.join(dst, f)
+        if not _same(a, b):
+            _write_verified(b, _read(a), os.path.getmtime(a))
+
+
 def _copy_over(src, dst):
     """Copy a save file, or every file of a save folder, over the other app's copy. Files only
     the other app uses (e.g. an emulator's own metadata) are kept."""
@@ -149,6 +165,19 @@ def _copy_over(src, dst):
         os.replace(tmp, b)
         if not _same(a, b):                      # read back: the copy must match byte for byte
             raise OSError(f"{os.path.basename(b)} did not read back as copied")
+
+
+QUIET_S = 4                                      # a save unchanged this long is finished
+
+
+def _last_write(p, m):
+    """When a member's file (or any file in its folder) was last written on disk."""
+    try:
+        if os.path.isdir(p):
+            return max((os.path.getmtime(os.path.join(p, f)) for f in _files(p)), default=0.0)
+        return os.path.getmtime(p)
+    except OSError:
+        return 0.0
 
 
 SKIP_COPY = re.compile(r"[\\/]\.st(versions|folder)[\\/]|\.sync-conflict-|~syncthing~|\.gamesync-tmp$")
@@ -249,9 +278,38 @@ def _put(p, m, data, t):
     _write_verified(p, data, t)
 
 
+def origins_file():
+    return os.path.join(paths.data_dir(), "linked_origins.json")
+
+
+def load_origins():
+    """{archived copy: {"path": where it came from, "title", "time"}} for the History list."""
+    try:
+        with open(origins_file(), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def _note_origin(dst, p, lk):
+    """Remember where an archived copy came from, so it can be put back from the History list."""
+    d = {k: v for k, v in load_origins().items() if os.path.exists(k)}
+    d[dst] = {"path": p, "title": lk.get("title"), "time": time.time()}
+    tmp = origins_file() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh)
+    os.replace(tmp, origins_file())
+
+
 def _archive(p, lk, m):
     arch = os.path.join(paths.data_dir(), "linked", lk["id"], time.strftime("%Y%m%d-%H%M%S"), m["entry"])
     os.makedirs(arch, exist_ok=True)
+    dst = _archive_into(arch, p)
+    _note_origin(dst, p, lk)
+    return dst
+
+
+def _archive_into(arch, p):
     n = 1
     while True:
         dst = os.path.join(arch, os.path.basename(p) if n == 1 else f"{n}-{os.path.basename(p)}")
@@ -306,7 +364,7 @@ def _is_same(p, m, src, src_m):
 def run(entry_paths, log):
     """Bring every link's copies on this device in line. entry_paths: {entry_id: save folder}."""
     state = _load_state()
-    changed_any = False
+    changed_any = deferred = False
     cut = time.time() + 86400                    # files dated in the future never count as newest
     for lk in load():
         present, missing = _members(lk, entry_paths)
@@ -320,6 +378,12 @@ def run(entry_paths, log):
                       if (s := stats[key(m, p)]) and not _blank(p, m) and not _damaged(p, m)]
         if not candidates:
             continue
+        # A save still being written is left for the next round: copying it half-way through
+        # would hand the other app a save made of two different moments.
+        now = time.time()
+        if any(now - QUIET_S < _last_write(p, m) < cut for m, p in present if _exists(p, m)):
+            deferred = True
+            continue
         newest_t, src, src_m = max(candidates, key=lambda c: c[0])
         old = state.get(lk["id"], {})
         changed = [m["entry"] for m, p in present
@@ -330,7 +394,7 @@ def run(entry_paths, log):
         blocked = state.setdefault("_blocked", {})
         src_saved_since = bool(old.get(key(src_m, src))) and list(stats[key(src_m, src)]) != old.get(key(src_m, src))
         for m, p in targets:
-            if (p, m.get("inner")) == (src, src_m.get("inner")):
+            if (p, m.get("inner")) == (src, src_m.get("inner")) or m.get("source_only"):
                 continue
             exists = _exists(p, m)
             if exists and _is_same(p, m, src, src_m):
@@ -375,11 +439,13 @@ def run(entry_paths, log):
                         arch = _archive(p, lk, m)
                     _copy_over(src, p)
             except (convert.CannotConvert, ValueError, OSError) as ex:
-                if arch and os.path.isfile(arch):
-                    try:                             # put the archived copy back exactly
+                try:                                 # put the archived copy back exactly
+                    if arch and os.path.isfile(arch):
                         _write_verified(p, _read(arch), os.path.getmtime(arch))
-                    except OSError:
-                        pass
+                    elif arch and os.path.isdir(arch):
+                        _put_folder_back(arch, p, src)
+                except OSError:
+                    pass
                 k = f"{lk['id']}:{key(m, p)}"
                 if blocked.get(k) != str(ex):
                     blocked[k] = str(ex)
@@ -402,6 +468,7 @@ def run(entry_paths, log):
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(state, fh)
         os.replace(tmp, _state_path())
+    return deferred
 
 
 TITLE_ID = re.compile(r"0[0-9A-Fa-f]{15}")
@@ -941,3 +1008,104 @@ def ensure_alternates(entries, entry_paths, alt_paths, log):
         log(f"[link] Merging {len(changed)} game save(s) across every emulator of the same system on "
             f"this device (newest save of each game wins)")
     return changed
+
+
+# --------------------------------------------------------------------------- per-device accounts
+# Some emulators keep each game's save under an account ID inside the game's own folder (Cemu:
+# <title>/user/80000001), and each install can use a different ID. Every device records the
+# account it plays on in the catalog (accounts.json). On each device, the newest save among the
+# accounts other devices play on is copied into this device's own account; those other accounts
+# are only ever read. An account no device reports (another person on the same computer) is
+# never touched.
+
+ACCOUNTS_FILE = "accounts.json"
+CEMU_ACCOUNT = re.compile(r"<PersistentId>\s*(\w+)\s*</PersistentId>", re.I)
+WIIU_ACCOUNT_DIR = re.compile(r"8[0-9a-fA-F]{7}")
+
+
+def _cemu_settings(root):
+    """Cemu's settings.xml for the save folder <cemu>/mlc01/usr/save, wherever this Cemu keeps it."""
+    cemu = os.path.dirname(os.path.dirname(os.path.dirname(os.path.normpath(root))))
+    out = [os.path.join(cemu, "settings.xml")]
+    for p in ("%APPDATA%/Cemu/settings.xml", "%XDG_CONFIG%/Cemu/settings.xml",
+              "%FLATPAK%/info.cemu.Cemu/config/Cemu/settings.xml"):
+        if (x := paths.expand(p)):
+            out.append(x)
+    return [p for p in out if os.path.isfile(p)]
+
+
+def cemu_account(root):
+    """The account (e.g. 80000001) this Cemu plays on, or None when it cannot be read."""
+    for f in _cemu_settings(root):
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                m = CEMU_ACCOUNT.search(fh.read())
+        except OSError:
+            continue
+        if not m:
+            continue
+        v = m.group(1)
+        if WIIU_ACCOUNT_DIR.fullmatch(v):
+            return v.lower()
+        if v.isdigit() and 0x80000000 <= int(v) <= 0xFFFFFFFF:
+            return f"{int(v):08x}"
+    return None
+
+
+def _accounts_path():
+    return os.path.join(catalog.catalog_dir(), ACCOUNTS_FILE)
+
+
+def load_accounts():
+    try:
+        with open(_accounts_path(), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def ensure_accounts(entries, entry_paths, device, log):
+    """Record this device's account per app, and link each game's save in this device's
+    account with the same game in the accounts other devices play on (read-only)."""
+    reported = load_accounts()
+    mine_all = {}
+    for eid, e in entries.items():
+        if (e.get("meta") or {}).get("accounts") != "cemu" or not entry_paths.get(eid):
+            continue
+        acct = cemu_account(entry_paths[eid])
+        if acct:
+            mine_all[eid] = acct
+    changed_report = False
+    for eid, acct in mine_all.items():
+        if (reported.get(eid) or {}).get(device) != acct:
+            reported.setdefault(eid, {})[device] = acct
+            changed_report = True
+    if changed_report:
+        catalog._write_json(_accounts_path(), reported)
+    links = load()
+    by_id = {lk["id"]: lk for lk in links}
+    changed = False
+    for eid, mine in mine_all.items():
+        theirs = {a.lower() for d, a in (reported.get(eid) or {}).items() if d != device} - {mine}
+        if not theirs:
+            continue
+        root = entry_paths[eid]
+        for user in glob.glob(os.path.join(glob.escape(root), "*", "*", "user")):
+            title = os.path.relpath(os.path.dirname(user), root).replace("\\", "/")
+            present = {d.lower() for d in _listdir(user) if WIIU_ACCOUNT_DIR.fullmatch(d)}
+            sources = sorted(present & theirs)
+            if not sources:
+                continue
+            lid = f"auto-acct-{eid}-{title.replace('/', '')}"
+            members = ([{"entry": eid, "rel": f"{title}/user/{mine}"}] +
+                       [{"entry": eid, "rel": f"{title}/user/{a}", "source_only": True} for a in sources])
+            if (by_id.get(lid) or {}).get("members") != members:
+                lk = {"id": lid, "title": f"{entries[eid]['name']} {title}", "game": f"{eid}:{title}",
+                      "auto": True, "created": int(time.time()), "members": members}
+                links = [x for x in links if x["id"] != lid] + [lk]
+                by_id[lid] = lk
+                changed = True
+    if changed:
+        _save(links)
+        log("[link] Saves from your other devices' accounts are copied into this device's account")
+    return mine_all

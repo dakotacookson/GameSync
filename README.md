@@ -112,6 +112,17 @@ that also works on your other devices and shares it with them. Nobody adds the s
 | PC ports and recompilations | Ship of Harkinian, 2 Ship 2 Harkinian, SpaghettiKart, Ghostship, sm64coopdx, Dusk, Triforce, Unleashed Recompiled, every Xbox 360 `…Recomp`, OpenGOAL (Jak 1–3, X), every N64 recompilation, Harbour Masters ports, Starship, Marathon Recompiled, Pokémon Infinite Fusion |
 | Other | ScummVM |
 
+**However each app is installed.** Every rule also covers the app's other forms on Linux and the Steam Deck: the
+Flatpak and Snap versions, portable AppImages (an `X.AppImage.home` folder), and Windows apps run through Wine,
+Proton, Bottles, Lutris or Heroic (found inside each prefix, including Steam's `compatdata`).
+
+**Whatever profile each device uses.** Emulators that keep saves per user or profile get the right one on every
+device, so profile IDs never travel: Switch emulators (the profiles in the emulator's own list, never the empty
+all-zero one), Xenia Canary (each device's profile, never the shared `0000000000000000` folder), RPCS3 (user
+`00000001`, `00000002`…) and Vita3K (user `00`, `01`…). Cemu keeps the account inside each game's folder, so each
+device copies the newest save from the accounts your other devices play on into its own; an account none of
+your devices plays on, such as another person's on the same computer, is never touched.
+
 ---
 
 ## How it normalizes: one identity, any path
@@ -241,7 +252,17 @@ is never linked with the N64 game.
   save has finished changing (never mid-save), the moment another device's save reaches the hub, and every 15
   minutes as a safety check.
 - A zip backup is made before any folder changes, file versioning is on everywhere, and conflict copies are
-  archived and restorable from the app, never deleted.
+  archived and restorable from the app, never deleted. When several files of one save conflict (a Switch slot),
+  the whole save is taken from the same device, never half from each.
+- **A save that arrives while its game is open** is kept aside, and the app says to restart the game: the game
+  still has the older save loaded, and its next save would replace the new one.
+- **A folder that suddenly loses most of its saves** (an emulator reinstalled, its data cleared) is held back
+  instead of deleting those saves on every device. The app asks: *Bring them back* or *Delete them everywhere*.
+- **History** (Activity page) lists every older copy kept for a game folder, on this device and on the hub, and
+  puts any of them back in one click. What it replaces is kept too.
+- Copies between apps on one device wait until the save has finished writing, and a copy that fails part-way is
+  undone, so a save is never left half old and half new. Archived copies are trimmed after 90 days, always
+  keeping the latest three.
 
 ## What SaveFerry does that Syncthing alone can't
 
@@ -254,6 +275,8 @@ is never linked with the N64 game.
 | It syncs whenever files change, even in the middle of a save | Syncs once a save has finished changing |
 | It can't share one game between two apps, or convert formats | Links and checksum-gated conversions |
 | You add each device by copying device IDs around | Devices find the hub on your network; you click approve |
+| Wiping an app's data deletes those saves on every device | Mass deletions are held until you confirm |
+| Older versions sit in hidden `.stversions` folders | History lists them, here and on the hub, and restores in one click |
 | A separate app to install and configure on every device | Built in and hidden; one app per device |
 
 ## Where you might still need to step in
@@ -284,11 +307,14 @@ is never linked with the N64 game.
 ## Install details
 
 - **Windows:** run `SaveFerry-<version>-windows.exe`. SmartScreen may warn because the app isn't code-signed
-  yet: choose *More info → Run anyway*. Settings → *Start with Windows* keeps it running.
+  yet: choose *More info → Run anyway*. Settings → *Start with Windows* keeps it running. A new version shows
+  a notice with *Update now*: SaveFerry downloads it, swaps itself and restarts.
 - **Linux:** unpack the `.tar.gz` and run `./saveferry run` (it opens the app in your browser), or
-  `./saveferry run --no-window` on a machine without a screen. `saveferry.service` in the archive starts it at
-  boot with systemd (see the comments inside it).
-- **Android:** install the APK, and allow "manage all files" and "run in the background" when asked.
+  `./saveferry run --no-window` on a machine without a screen. Settings → *Start when you sign in* sets it up
+  (a systemd user service, so it also runs in the Steam Deck's Game Mode); on a server, `saveferry.service` in
+  the archive starts it at boot (see the comments inside it). *Update now* works here too.
+- **Android:** install the APK, and allow "manage all files" and "run in the background" when asked. A new
+  version shows a notice with a download link.
 
 ### The hub
 
@@ -319,7 +345,9 @@ saveferry hub                                   # see who asks to join; approve 
   Syncthing syncs on TCP/UDP 22000. Open these three on the hub.
 - **Security:** each approved device gets its own key, and `saveferry hub remove ID` shuts one device out
   without touching the others. The hub's Syncthing never listens on the network, and its API key never leaves
-  the hub. Devices can't stop the hub or read its settings.
+  the hub. Devices can't stop the hub or read its settings, and can only set up save folders inside the hub's
+  storage folder, shared with approved devices. Each device remembers the hub's certificate when it joins and
+  refuses any other computer answering at the hub's address.
 - **Cleanup:** removed devices, and old Syncthing identities left over from before (an old server, a device's
   previous Syncthing), are forgotten automatically. No file is touched.
 - **Without the screen:** `saveferry hub list | approve ID | deny ID | open MIN | remove ID | password [NEW] | off`.

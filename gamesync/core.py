@@ -77,8 +77,26 @@ def connect(s=None):
     if hub_mode and not bundled.plays_here(s):
         return local, None, s                         # the hub is everyone's server, not a device
     if srv.get("url") and srv.get("api_key"):
-        server = Syncthing(srv["url"], srv["api_key"], name="server")
+        server = Syncthing(srv["url"], srv["api_key"], name="server", pin=_hub_cert(srv))
     return local, server, s
+
+
+def _hub_cert(srv):
+    """The hub's certificate fingerprint. Devices that joined before SaveFerry remembered it
+    learn it on their next connection."""
+    if not srv.get("hub"):
+        return None                                  # a plain Syncthing server, not a hub
+    if srv.get("hub_cert"):
+        return srv["hub_cert"]
+    import urllib.parse
+    from . import pin
+    try:
+        u = urllib.parse.urlsplit(srv["url"])
+        cert = pin.fingerprint(u.hostname, u.port or 443)
+    except OSError:
+        return None
+    settings_mod.update(server=dict(settings_mod.load().get("server") or {}, hub_cert=cert))
+    return cert
 
 
 def connect_hub(s=None):

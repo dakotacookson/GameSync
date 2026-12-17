@@ -14,10 +14,11 @@ import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 import webbrowser
 
-from . import bundled, catalog, cleanup, conflicts, core, detect, drive, engine, hub, links, meta, paths, selfupdate, settings as st, suggest
+from . import autostart, bundled, catalog, cleanup, conflicts, core, detect, drive, engine, hub, links, meta, paths, safety, selfupdate, settings as st, suggest
 from .syncthing import Syncthing, SyncthingError, Unreachable
 
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
@@ -52,6 +53,13 @@ class State:
         self.hubs_found = []             # hubs seen on the home network (device side)
         self.entries = {}                # entry id -> catalog entry
         self.next_links = 0.0
+        self.links_deferred = False               # a linked save was still being written
+        self.notices = []                         # saves that arrived while their game was open
+        self.held_deletes = {}                    # folder -> {before, now}: deletions held back
+        self.allow_deletes = set()                # folders whose deletions the user confirmed
+        self.local_change = {}                    # folder -> when a save was last made here
+        self.next_prune = 0.0
+        self.update = None                        # the newest SaveFerry release, when known
         self.bootstrap = None
         self.waiting = None              # "server" / "this device" while it is offline            # first-run: waiting for server details from another device
 
@@ -254,18 +262,83 @@ def _catalog_only(p):
     return len(rs) == 1 and rs[0]["id"] == "_catalog" and len(p["results"]) == 1
 
 
+def _hold_mass_deletes(todo, folders):
+    """Leave out folders that just lost most of their saves on this device, until the user
+    decides (see safety.mass_delete)."""
+    keep = []
+    for fid in todo:
+        if fid in STATE.allow_deletes or fid in STATE.held_deletes:
+            keep += [fid] if fid in STATE.allow_deletes else []
+            continue
+        md = safety.mass_delete(fid, folders[fid])
+        if md:
+            eid = STATE.folder_entries.get(fid)
+            name = (STATE.entries.get(eid) or {}).get("name", eid)
+            STATE.held_deletes[fid] = dict(md, entry=eid, name=name, time=time.time())
+            core.log(f"[{eid}] {md['before'] - md['now']} of {md['before']} saves are gone from {name} "
+                     f"on this device (an emulator reinstalled or its data cleared?). Syncing it is held so "
+                     f"they are not deleted on your other devices too: choose in SaveFerry whether to bring "
+                     f"them back or delete them everywhere.")
+            continue
+        keep.append(fid)
+    return keep
+
+
+def _after_window(snaps, folders, before):
+    """After a sync window: record each folder's file count (for the delete check) and warn when
+    saves arrived while their game is open."""
+    for fid in snaps:
+        path = folders[fid]
+        STATE.allow_deletes.discard(fid)
+        try:
+            safety.record_count(fid, path)
+            eid = STATE.folder_entries.get(fid)
+            n = safety.check_arrivals(eid, STATE.entries.get(eid) or {"name": eid}, path, before.get(fid) or {},
+                                      safety.file_map(path), STATE.local_change.get(fid), core.log)
+            if n:
+                STATE.notices = [x for x in STATE.notices if x["entry"] != eid][-9:] + [n]
+        except OSError as ex:
+            core.log(f"[{fid}] could not check what arrived: {ex}")
+
+
+def _save_units(eid, root):
+    """Folders that each hold one game's save made of several files (from the library), so a
+    conflict inside one is settled for the whole save."""
+    out = set()
+    for g in STATE.library.get("games") or []:
+        for c in g.get("copies") or []:
+            if c.get("entry") != eid:
+                continue
+            for rel in c.get("files") or []:
+                if os.path.isdir(os.path.join(root, rel)):
+                    out.add(rel.replace("\\", "/"))
+    return out
+
+
 def _run_links():
     STATE.next_links = time.time() + 60
+    if time.time() >= STATE.next_prune:
+        STATE.next_prune = time.time() + 86400
+        try:
+            n = safety.prune(int(st.load().get("archive_days") or safety.ARCHIVE_DAYS))
+            if n:
+                core.log(f"Removed {n} archived copies older than "
+                         f"{st.load().get('archive_days') or safety.ARCHIVE_DAYS} days (the latest few are always kept)")
+        except OSError:
+            pass
     try:
         links.ensure_auto(STATE.entries, STATE.entry_paths, core.log)
         links.ensure_alternates(STATE.entries, STATE.entry_paths, STATE.alt_paths, core.log)
-        links.run({**STATE.entry_paths, **STATE.alt_paths}, core.log)
+        links.ensure_accounts(STATE.entries, STATE.entry_paths, st.load().get("device_name") or "this device",
+                              core.log)
+        STATE.links_deferred = links.run({**STATE.entry_paths, **STATE.alt_paths}, core.log)
         # Conflicts are settled within a minute (newest wins, the other copy archived), so a
         # conflict copy never lingers, and the catalog's shared lists are merged.
         if st.load().get("auto_resolve_conflicts", True):
             conflicts.resolve("_catalog", "SaveFerry catalog", catalog.catalog_dir(), core.log)
             for eid, path in STATE.entry_paths.items():
-                conflicts.resolve(eid, (STATE.entries.get(eid) or {}).get("name", eid), path, core.log)
+                conflicts.resolve(eid, (STATE.entries.get(eid) or {}).get("name", eid), path, core.log,
+                                  units=_save_units(eid, path))
     except OSError as ex:
         core.log(f"[link] could not update linked saves: {ex}")
 
@@ -383,11 +456,16 @@ def _drive():
             waiting = [fid for fid in driven if fid in STATE.collect_now]
             check = time.time() >= next_check
             if not changed and not waiting and not check:
+                if STATE.links_deferred:          # folders are paused now: finish that copy
+                    _run_links()
                 continue
             if changed:
                 time.sleep(drive.QUIET_S)
                 if any(drive.signature(folders[fid]) != cur[fid] for fid in changed):
                     continue                      # a game is still writing: wait for it
+                for fid in changed:
+                    if fid in last:               # not the first look after starting
+                        STATE.local_change[fid] = time.time()
             STATE.collect_now.difference_update(waiting)
             STATE.window_open = True
             try:
@@ -396,11 +474,14 @@ def _drive():
                 for todo in (first, None):
                     if todo is None:              # what the converters wrote after collecting
                         todo = [fid for fid in driven if drive.signature(folders[fid]) != last.get(fid)]
+                    todo = _hold_mass_deletes(todo, folders)
                     if not todo:
                         break
+                    before = {fid: safety.file_map(folders[fid]) for fid in todo}
                     snaps = drive.window(local, todo, core.log,
                                          sig=lambda fid: drive.signature(folders[fid]),
                                          server_done=_server_has_given_us_all)
+                    _after_window(snaps, folders, before)
                     STATE.drive["last_window"] = time.time()
                     # A folder whose devices were not all reachable keeps its old snapshot,
                     # so it is tried again.
@@ -555,6 +636,29 @@ def _shortcut(lnk, args, desc):
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
+def _autostart_on():
+    if paths.os_name() == "linux":
+        try:
+            return autostart.linux_enabled()
+        except Exception:                             # noqa: BLE001
+            return False
+    return os.path.exists(_startup_lnk())
+
+
+def _update_info():
+    """The update notice's data; the release check runs in the background, a few times a day."""
+    if STATE.update is None or time.time() - STATE.update.get("t", 0) > 6 * 3600:
+        STATE.update = dict(STATE.update or {}, t=time.time())
+
+        def work():
+            try:
+                STATE.update = dict(selfupdate.check(VERSION), t=time.time())
+            except Exception:                         # noqa: BLE001 - offline: no notice
+                pass
+        threading.Thread(target=work, daemon=True).start()
+    return {k: v for k, v in (STATE.update or {}).items() if k != "t"}
+
+
 def _startup_lnk():
     return os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu",
                         "Programs", "Startup", "SaveFerry.lnk")
@@ -692,6 +796,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "/api/link": self.api_link, "/api/unlink": self.api_unlink,
             "/api/hub": self.api_hub,
             "/api/update": self.api_update, "/api/restart": self.api_restart,
+            "/api/notice/dismiss": self.api_notice_dismiss, "/api/deletes": self.api_deletes,
+            "/api/history": self.api_history, "/api/history/restore": self.api_history_restore,
         }
         fn = routes.get(path)
         if not fn:
@@ -714,7 +820,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "error": STATE.error, "summary": STATE.summary,
             "job": {k: (v[-200:] if k == "lines" else v) for k, v in STATE.job.items()},
             "settings": st.public(s),
-            "autostart": os.path.exists(_startup_lnk()),
+            "autostart": _autostart_on(),
+            "autostart_supported": autostart.supported(),
+            "notices": STATE.notices, "held_deletes": STATE.held_deletes, "update": _update_info(),
             "startmenu": os.path.exists(_startmenu_lnk()),
             "conflicts": [dict(r, index=i) for i, r in enumerate(hist)][-60:][::-1],
             "next_scan": STATE.next_scan, "data_dir": paths.data_dir(), "drive": STATE.drive,
@@ -1030,11 +1138,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return {"ok": True, "cleared": n, "deleted": deleted}
 
     def api_restore(self, b):
-        target = conflicts.restore(int(b["index"]))
+        target = conflicts.restore(b.get("id") if b.get("id") is not None else int(b["index"]))
         core.log(f"Restored an archived copy to {target}")
         return {"ok": True, "path": target}
 
     def api_autostart(self, b):
+        if paths.os_name() == "linux":
+            return {"ok": True, "enabled": autostart.linux_set(bool(b.get("enabled")))}
+        if paths.os_name() != "windows":
+            raise ValueError("starting automatically is set by the Android app itself")
         lnk = _startup_lnk()
         if b.get("enabled"):
             _shortcut(lnk, "run --no-window", "SaveFerry background sync")
@@ -1046,6 +1158,85 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """{"version": "0.3.64"}: download that SaveFerry and restart into it (Windows app)."""
         selfupdate.update(str(b.get("version") or "").strip(), core.log)
         return {"started": True}
+
+    def api_notice_dismiss(self, b):
+        STATE.notices = [n for n in STATE.notices if n["id"] != b.get("id")]
+        return {"ok": True}
+
+    def api_deletes(self, b):
+        """A folder lost most of its saves here: "restore" fetches them back from the other
+        devices, "allow" lets the deletions sync everywhere (they stay in the hub's history)."""
+        fid, action = b.get("folder"), b.get("action")
+        held = STATE.held_deletes.get(fid)
+        if not held:
+            raise ValueError("nothing is held for that folder")
+        if action == "allow":
+            STATE.allow_deletes.add(fid)
+            STATE.held_deletes.pop(fid, None)
+            STATE.collect_now.add(fid)
+            core.log(f"[{held['entry']}] Deleting those saves on every device, as asked (the hub keeps "
+                     f"older copies in History)")
+            return {"ok": True}
+        if action != "restore":
+            raise ValueError("choose restore or allow")
+        held["restoring"] = True
+
+        def work():
+            try:
+                safety.bring_back(core.connect()[0], fid, core.log)
+                STATE.held_deletes.pop(fid, None)
+                safety.record_count(fid, STATE.entry_paths.get(held["entry"]) or "")
+            except Exception as ex:                   # noqa: BLE001 - shown in the app
+                held["restoring"] = False
+                held["error"] = str(ex)
+                core.log(f"[{held['entry']}] Could not bring the saves back: {ex}")
+        threading.Thread(target=work, daemon=True).start()
+        return {"ok": True}
+
+    def _fid_for(self, eid):
+        return next((f for f, e in STATE.folder_entries.items() if e == eid), None)
+
+    def api_history(self, b):
+        """Every older copy of a game folder's saves: on this device and, through the hub, kept
+        by the hub."""
+        eid = b.get("entry")
+        root = STATE.entry_paths.get(eid)
+        if not root:
+            raise ValueError("that game or system has no save folder on this device")
+        points = safety.public(safety.history(eid, root))
+        hub_error = None
+        s = st.load()
+        fid = self._fid_for(eid)
+        if fid and (s.get("server") or {}).get("hub"):
+            try:
+                r = hub.member_call(s, f"/hub/versions?folder={urllib.parse.quote(fid)}", timeout=20)
+                points += [dict(p, id="hub|" + p["id"]) for p in r.get("points") or []]
+            except Exception as ex:                   # noqa: BLE001 - the local list still shows
+                hub_error = str(ex)
+        return {"points": sorted(points, key=lambda p: -p["time"]), "hub_error": hub_error}
+
+    def api_history_restore(self, b):
+        eid, pid = b.get("entry"), str(b.get("id") or "")
+        root = STATE.entry_paths.get(eid)
+        fid = self._fid_for(eid)
+        if not root:
+            raise ValueError("that game or system has no save folder on this device")
+        if pid.startswith("hub|"):
+            r = hub.member_call(st.load(), "/hub/restore", {"folder": fid, "id": pid[4:]}, timeout=60)
+            if fid:
+                STATE.collect_now.add(fid)            # fetch it straight away
+            core.log(f"[{eid}] The hub put back {r.get('restored', 0)} older file(s); they arrive here next")
+            return {"ok": True, "restored": r.get("restored", 0), "from": "hub"}
+        point = next((p for p in safety.history(eid, root) if p["id"] == pid), None)
+        if not point:
+            raise ValueError("that copy is no longer kept")
+        for _ in range(60):                           # never while a sync window is open
+            if not STATE.window_open:
+                break
+            time.sleep(1)
+        n = safety.restore(eid, root, point)
+        core.log(f"[{eid}] Put back {n} older file(s) ({point['what']}); they now sync to your other devices")
+        return {"ok": True, "restored": n}
 
     def api_restart(self, b):
         selfupdate.restart(core.log)

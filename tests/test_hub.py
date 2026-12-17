@@ -171,13 +171,16 @@ class Hub(unittest.TestCase):
         port = self.srv.server_address[1]
         real_call = hub._call
 
-        def plain(host, p, path, body=None, headers=None, timeout=10):   # no TLS in this test
+        def plain(host, p, path, body=None, headers=None, timeout=10, cert=None):   # no TLS in this test
+            self.assertEqual(cert, "f" * 64)                         # every call checks the hub's certificate
             req = urllib.request.Request(f"http://{host}:{p}{path}", method="POST" if body is not None else "GET",
                                          data=json.dumps(body).encode() if body is not None else None,
                                          headers=dict({"Content-Type": "application/json"}, **(headers or {})))
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read() or b"{}")
         hub._call = plain
+        real_fp = hub.pinning.fingerprint
+        hub.pinning.fingerprint = lambda h, p: "f" * 64
         try:
             settings.update(hub={"enabled": False, "storage_root": "/srv/saves", "name": ""})
             j = hub.start_join("127.0.0.1", port, "Handheld", "DEV1234")
@@ -189,9 +192,11 @@ class Hub(unittest.TestCase):
             srv = settings.load()["server"]
             self.assertEqual(srv["url"], f"https://127.0.0.1:{port}")
             self.assertTrue(srv["hub"] and srv["api_key"] and srv["storage_root"] == "/srv/saves")
+            self.assertEqual(srv["hub_cert"], "f" * 64)                # remembered for every later call
             self.assertIsNone(hub.join_state())
         finally:
             hub._call = real_call
+            hub.pinning.fingerprint = real_fp
 
 
 if __name__ == "__main__":

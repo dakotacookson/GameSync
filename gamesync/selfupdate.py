@@ -40,8 +40,52 @@ def frozen_windows():
     return os.name == "nt" and bool(getattr(sys, "frozen", False))
 
 
+def frozen_linux():
+    return sys.platform.startswith("linux") and bool(getattr(sys, "frozen", False))         and "ANDROID_ROOT" not in os.environ
+
+
 def can_update():
-    return frozen_windows() and bool(RELEASES)
+    """True where SaveFerry replaces itself: the Windows app and the Linux build. Android
+    updates go through the system installer (the app shows the download)."""
+    return (frozen_windows() or frozen_linux()) and bool(RELEASES)
+
+
+def _vtuple(v):
+    return tuple(int(x) for x in v.split("."))
+
+
+_latest = {"t": 0.0, "v": None}
+
+
+def latest(max_age_s=6 * 3600):
+    """The newest released version (from the releases page), or None when it can't be read.
+    Asked at most every few hours."""
+    if not RELEASES:
+        return None
+    if _latest["v"] and time.time() - _latest["t"] < max_age_s:
+        return _latest["v"]
+    try:
+        req = urllib.request.Request(RELEASES + "/latest", method="HEAD", headers={"User-Agent": "SaveFerry"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            m = re.search(r"/tag/v(\d+\.\d+\.\d+)$", r.geturl())
+    except OSError:
+        return _latest["v"]
+    if m:
+        _latest.update(t=time.time(), v=m.group(1))
+    return _latest["v"]
+
+
+def check(current):
+    """{"latest", "newer", "can_update", "page"} for the app's update notice."""
+    v = latest()
+    newer = bool(v and VERSION_RE.fullmatch(current or "") and _vtuple(v) > _vtuple(current))
+    return {"current": current, "latest": v, "newer": newer, "can_update": can_update(),
+            "page": f"{RELEASES}/latest" if RELEASES else None}
+
+
+def linux_arch():
+    m = __import__("platform").machine().lower()
+    return "arm64" if m in ("aarch64", "arm64") else "x86_64"
 
 
 def download_url(version):
@@ -142,8 +186,11 @@ def _exit_after(log, text):
 
 
 def restart(log):
+    if frozen_linux():
+        threading.Thread(target=_exec_self, args=(log, "Restarting SaveFerry"), daemon=True).start()
+        return
     if not frozen_windows():
-        raise ValueError("only the Windows app restarts itself")
+        raise ValueError("only the Windows and Linux apps restart themselves")
 
     def work():
         spawn(sys.executable, _args(), {ENV_PID: str(os.getpid())})
@@ -152,12 +199,69 @@ def restart(log):
     threading.Thread(target=work, daemon=True).start()
 
 
+def _exec_self(log, text):
+    """Linux: become the (new) program in place: same process, so a systemd service or the
+    terminal that started SaveFerry carries on with it."""
+    log(text)
+    time.sleep(1)
+    from . import bundled
+    try:
+        bundled.stop_all()
+    except Exception:                                 # noqa: BLE001 - starting again matters more
+        pass
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("_MEI", "_PYI"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    os.execve(sys.executable, [sys.executable] + _args(), env)
+
+
+def _update_linux(version, log):
+    import tarfile
+    exe = sys.executable
+    part, new = exe + ".tar.gz.part", exe + ".new"
+    url = f"{RELEASES}/download/v{version}/SaveFerry-{version}-linux-{linux_arch()}.tar.gz"
+    try:
+        log(f"Downloading SaveFerry {version}")
+        req = urllib.request.Request(url, headers={"User-Agent": "SaveFerry"})
+        with urllib.request.urlopen(req, timeout=120) as r, open(part, "wb") as fh:
+            while chunk := r.read(1 << 20):
+                fh.write(chunk)
+        with tarfile.open(part, "r:gz") as tf:
+            m = next((m for m in tf.getmembers() if m.isfile() and m.name.rsplit("/", 1)[-1] == "saveferry"), None)
+            if m is None:
+                raise OSError("the download has no saveferry program in it")
+            with tf.extractfile(m) as src, open(new, "wb") as fh:
+                shutil.copyfileobj(src, fh)
+        if os.path.getsize(new) < MIN_SIZE:
+            raise OSError("the download is too small to be SaveFerry")
+        with open(new, "rb") as fh:
+            if fh.read(4) != b"\x7fELF":
+                raise OSError("the download is not a Linux program")
+        os.chmod(new, 0o755)
+        os.replace(new, exe)                          # Linux lets a running program be replaced
+    except Exception as ex:                           # noqa: BLE001 - reported, the app keeps running
+        log(f"Update to {version} failed: {ex}")
+        for f in (part, new):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+        return
+    try:
+        os.remove(part)
+    except OSError:
+        pass
+    _exec_self(log, f"Updating SaveFerry to {version}")
+
+
 def update(version, log):
     """Download SaveFerry `version` and restart into it. Runs in the background."""
     if not VERSION_RE.fullmatch(version or ""):
         raise ValueError("give a version such as 0.3.66")
     if not can_update():
-        raise ValueError("only the Windows app updates itself")
+        raise ValueError("this copy of SaveFerry cannot update itself; download the new version")
+    if frozen_linux():
+        threading.Thread(target=_update_linux, args=(version, log), daemon=True).start()
+        return
 
     def work():
         new = sys.executable + ".new"

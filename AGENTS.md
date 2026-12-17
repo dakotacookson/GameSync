@@ -28,6 +28,9 @@ household-specific is discovered at runtime or stored in the user's own settings
 | `gamesync/hub.py` | Hub mode: this machine's built-in Syncthing keeps every device's saves. LAN discovery (UDP 21089), join queue and approval, per-device keys swapped for the real API key in a pass-through (HTTPS 8766; stop/restart/config reads blocked), device-side join (`start_join`/`poll_join`), `saveferry hub` CLI/TUI, a password-protected web page on the same port, member pruning, and Docker storage detection |
 | `gamesync/hubstats.py` | The hub's live numbers and activity list, read from its own Syncthing (connections, completion, folder status, event stream); shown in the app's Hub view and the hub's web page |
 | `gamesync/cleanup.py` | SaveFerry owns Syncthing: each device reports the folders it uses; folders no SaveFerry device uses are removed (files never touched); `prune_devices` forgets Syncthing devices no longer part of the setup |
+| `gamesync/safety.py` | Progress protection: saves arriving while their game is open (kept, user warned), mass deletes held until the user confirms, History (Syncthing `.stversions` here and on the hub, link/conflict/arrival archives) with one-click restore, archive trimming |
+| `gamesync/pin.py` | The hub's certificate is remembered at join and every later connection must present it |
+| `gamesync/autostart.py` | Start at sign-in on Linux (systemd user service, else XDG autostart); Windows uses a Startup shortcut |
 | `gamesync/agent.py` | Background loop + local web server (127.0.0.1) + API used by the UI |
 | `gamesync/ui/index.html` | The whole UI: one file, no build step, no external assets |
 | `gamesync/android_main.py`, `android/` | Android app: Chaquopy runs the same Python engine; a WebView shows the same UI |
@@ -70,6 +73,11 @@ household-specific is discovered at runtime or stored in the user's own settings
 - **Catalog entries:** add to `builtin_catalog.json` with a `source` field saying how the path was verified.
   Mark unconfirmed paths `"unverified": true` (they only match folders that already exist). Give every entry a
   `meta` block (`reader`, `system`, and `game` for single-game ports).
+- **Per-user folders never travel.** Where an emulator keeps saves per user/profile/account, pick each device's
+  own (a `*` in the path plus a `match` regex, `prefer`, or the account mirror in `links.ensure_accounts`); never
+  put a profile ID in a synced path.
+- **Linux packaging is automatic.** `detect.linux_variants` tries every Linux rule in Flatpak, Snap and AppImage
+  homes and every Windows rule in Wine/Proton prefixes, so entries need no per-package rules.
 - **Every user's layout is different.** Don't rely on one person's folders: put exact paths first, then
   rules that read the emulator's own settings (`config`), then `find` rules that recognise the save folder
   by its shape wherever it is (Android: top of each storage drive, two levels down, and every
@@ -94,7 +102,7 @@ Tests must not use the network: set `meta.ONLINE = False` in tests that build th
 
 ## Releases
 
-Every push to `main` runs `.github/workflows/release.yml`: tests → Windows exe and Linux tar.gz (x86_64,
+Every push to `main` (documentation-only changes excepted) runs `.github/workflows/release.yml`: tests on Windows and Linux → Windows exe and Linux tar.gz (x86_64,
 arm64) via PyInstaller, and the Android APK (Gradle + Chaquopy), each embedding Syncthing → GitHub release
 `v<VERSION>.<run number>`. To update Syncthing, change the version and every SHA-256 in
 `tools/fetch_syncthing.py` (from the release's signed `sha256sum.txt.asc`) and `bundled.VERSION`. Bump `VERSION` for a new minor version. The APK

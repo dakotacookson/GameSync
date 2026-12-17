@@ -34,6 +34,19 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                // Links out of the app (a new SaveFerry release) open in the browser.
+                if (url != null && !url.startsWith(UI) && (url.startsWith("https:") || url.startsWith("http:"))) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (Exception ignored) {
+                    }
+                    return true;
+                }
+                return false;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 // The "Starting" page must never be somewhere Back can return to.
                 if (url != null && url.startsWith(UI)) view.clearHistory();
